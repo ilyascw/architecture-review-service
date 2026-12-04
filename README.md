@@ -2,11 +2,17 @@
 
 Сервис принимает PR на ревью через HTTP API. Один запуск выполняется в отдельном Kubernetes Job. Сервис возвращает черновик с проверяемыми цитатами. Решение о merge и исключениях остаётся за владельцами процесса.
 
-API и агент проверены локально. Подключение GitHub Actions, развёртывание в k3s и демонстрационный PR [UnitKeeperBot](https://github.com/ilyascw/UnitKeeperBot) готовятся.
+API и агент проверены локально. GitHub Actions проверяет код и собирает образ. Развёртывание в k3s и подключение демонстрационного PR [UnitKeeperBot](https://github.com/ilyascw/UnitKeeperBot) готовятся.
 
 ## Допущение о масштабе
 
 Целевой сценарий — крупная система с множеством микросервисов, за которые отвечают разные команды. Каждая команда хорошо знает свои сервисы, а полную картину зависимостей и архитектурных правил держат в голове немногие. Поэтому при ревью отдельного PR легко пропустить отклонение, которое затрагивает другие команды, например изменение межсервисного контракта или нарушение границ владения данными. Проверка в CI помогает замечать такие отклонения до merge и отдавать архитектору спорные случаи.
+
+## GitHub Actions
+
+[`ci.yml`](.github/workflows/ci.yml) проверяет TypeScript и запускает тесты в Docker. После push в `main` публикует образ `linux/amd64` в GHCR с тегом коммита и выводит digest в Summary.
+
+[`review.yml`](.github/workflows/review.yml) вызывается из workflow на событии `pull_request`. У вызывающей job нужны `permissions: id-token: write` и ссылка `uses: ilyascw/architecture-review-service/.github/workflows/review.yml@SHA` с тем же полным SHA, который разрешён в `REVIEW_GITHUB_WORKFLOW_REF`. Передайте Actions Secret `REVIEW_HOST` вызывающего репозитория через `secrets.REVIEW_HOST`. Значение содержит только имя хоста. OIDC audience совпадает с HTTPS origin этого хоста. Workflow передаёт исходные SHA PR, опрашивает API и прикладывает `review.json` и `trace.json` к запуску. Вердикт виден в Summary для решения ревьюера.
 
 ## API
 
