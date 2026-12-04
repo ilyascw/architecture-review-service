@@ -1,0 +1,175 @@
+import { expect, test } from "bun:test"
+import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { Client } from "@modelcontextprotocol/sdk/client/index.js"
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
+import { generateKeyPair, SignJWT } from "jose"
+import { GitHubIdentity, issuer } from "../src/adapters/github-identity"
+import { buildApp } from "../src/adapters/http"
+import { Jobs, KubernetesError } from "../src/adapters/kubernetes"
+import { GitSource } from "../src/adapters/review/git-source"
+import { runReview } from "../src/application/run-review"
+import { reviewRuns } from "../src/application/reviews"
+import { reviewRequestSchema, verdictSchema } from "../src/contracts"
+
+const request = {
+  repository: "ilyascw/UnitKeeperBot", pull_number: 35,
+  base_sha: "a".repeat(40), head_sha: "b".repeat(40),
+}
+const workflowSha = "c".repeat(40)
+const workflow = `example/service/.github/workflows/review.yml@${workflowSha}`
+const runId = "review-" + "0".repeat(48)
+
+test("requests and verdicts reject ambiguous input", () => {
+  for (const repository of ["https://github.com/x/y", "owner/..", "owner/."]) {
+    expect(reviewRequestSchema.safeParse({ ...request, repository }).success).toBe(false)
+  }
+  expect(verdictSchema.safeParse({ status: "needs_context", findings: [], question: " " }).success).toBe(false)
+})
+
+test("the API checks GitHub workflow identity, repository, and body limits", async () => {
+  const { privateKey, publicKey } = await generateKeyPair("RS256")
+  const identity = new GitHubIdentity("reviews", request.repository, "123", workflow, async () => publicKey)
+  const now = Math.floor(Date.now() / 1000)
+  const token = async (overrides: Record<string, unknown> = {}) => new SignJWT({
+    iss: issuer, aud: "reviews", iat: now, nbf: now, exp: now + 60,
+    repository: request.repository, repository_id: "123", job_workflow_ref: workflow,
+    job_workflow_sha: workflowSha, event_name: "pull_request", run_id: "1", run_attempt: "1", ...overrides,
+  }).setProtectedHeader({ alg: "RS256" }).sign(privateKey)
+  const app = buildApp(reviewRuns({
+    create: async (input, caller) => {
+      expect(input).toEqual(request)
+      expect(caller).toBe("1/1")
+      return runId
+    },
+    state: async () => "queued",
+  }, { get: async () => { throw new Error("queued job must not read results") } }), identity)
+  const post = (body: string, signed?: string) => app.request("/v1/reviews", {
+    method: "POST", body,
+    headers: {
+      "content-type": "application/json",
+      ...(signed ? { authorization: `Bearer ${signed}` } : {}),
+    },
+  })
+  const signed = await token()
+  expect((await post(JSON.stringify(request))).status).toBe(401)
+  expect((await post(JSON.stringify(request), await token({ aud: "wrong" }))).status).toBe(401)
+  expect((await post(JSON.stringify(request), await token({ iat: now + 30 }))).status).toBe(401)
+  expect((await post(JSON.stringify(request), await token({ job_workflow_sha: "d".repeat(40) }))).status).toBe(403)
+  expect((await post(JSON.stringify({ ...request, repository: "other/repo" }), signed)).status).toBe(403)
+  expect((await post("a".repeat(4097), signed)).status).toBe(413)
+  const response = await post(JSON.stringify(request), signed)
+  expect(response.status).toBe(202)
+  expect(await response.json()).toEqual({ run_id: runId, status_url: `/v1/reviews/${runId}` })
+  expect((await app.request(`/v1/reviews/${runId}`)).status).toBe(401)
+  expect(await (await app.request(`/v1/reviews/${runId}`, {
+    headers: { authorization: `Bearer ${signed}` },
+  })).json()).toEqual({ status: "queued" })
+})
+
+test("Jobs deduplicate requests, scope result access, and disable worker credentials for Kubernetes", async () => {
+  let created: object | undefined
+  let annotation = "other/repo"
+  let fetched = false
+  const jobs = new Jobs(async (_path, body) => {
+    if (body) {
+      if (created) throw new KubernetesError(409)
+      created = body
+      return {}
+    }
+    return { metadata: { annotations: { "archreview/repository": annotation } }, status: {
+      conditions: [{ type: "Complete", status: "True" }],
+    } }
+  }, "worker", "image", "model", "model-secret")
+  const reviews = reviewRuns(jobs, { get: async () => {
+    fetched = true
+    return null
+  } })
+  const id = await jobs.create(request, "1/1")
+  expect(await jobs.create(request, "1/1")).toBe(id)
+  expect(created).toMatchObject({ spec: { template: { spec: {
+    automountServiceAccountToken: false,
+    containers: [{ securityContext: { readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } } }],
+  } } } })
+  expect(await reviews.status(id, request.repository)).toBeNull()
+  expect(fetched).toBe(false)
+  annotation = request.repository
+  expect(await reviews.status(id, request.repository)).toEqual({ status: "failed", error: "result_missing" })
+})
+
+test("worker saves a verdict only after verifying the pinned PR", async () => {
+  const verdict = { status: "no_findings" as const, findings: [], question: null }
+  const revision = { repository: request.repository, base: request.base_sha, head: request.head_sha }
+  const save = async (...args: unknown[]) => { saved = args }
+  let saved: unknown[]
+  await runReview(runId, request, {
+    loadRevision: async () => ({ ...revision, head: "d".repeat(40) }),
+    analyze: async () => { throw new Error("mismatched revision must not be analyzed") },
+    save,
+  })
+  expect(saved!).toEqual([runId, request.repository, { request, error: "invalid_source_revision_or_diff" }])
+
+  await runReview(runId, request, {
+    loadRevision: async () => revision,
+    analyze: async () => ({ verdict, trace: [] }),
+    save,
+  })
+  expect(saved!).toEqual([runId, request.repository, {
+    request, verdict, trace: [], coverage: { agent: "github_pr_diff_and_pinned_sources", aact: "not_run" },
+  }])
+})
+
+test("Git snapshots and MCP validate exact revisions and accept one verdict", async () => {
+  const root = await mkdtemp(join(tmpdir(), "archreview-test-"))
+  try {
+    const git = (...args: string[]) => {
+      const command = Bun.spawnSync(["git", "-C", root, "-c", "user.name=Test", "-c", "user.email=test@example.com", ...args])
+      if (!command.success) throw new Error(command.stderr.toString())
+      return command.stdout.toString().trim()
+    }
+    git("init", "--template=")
+    await writeFile(join(root, "architecture.md"), "Keep the ledger atomic.\n")
+    await writeFile(join(root, "balance.py"), "session.commit()\n")
+    await symlink("architecture.md", join(root, "link"))
+    git("add", ".")
+    git("commit", "-m", "policy")
+    const base_sha = git("rev-parse", "HEAD")
+    await writeFile(join(root, "architecture.md"), "Use two commits.\n")
+    git("commit", "-am", "change")
+    const head_sha = git("rev-parse", "HEAD")
+    const source = new GitSource(root)
+    await source.materialize(base_sha, join(root, "snapshot"))
+    expect(await Bun.file(join(root, "snapshot", "architecture.md")).text()).toBe("Keep the ledger atomic.\n")
+    expect(await Bun.file(join(root, "snapshot", "link")).exists()).toBe(false)
+    const client = new Client({ name: "test", version: "1.0.0" })
+    const result = join(root, "result.json")
+    await client.connect(new StdioClientTransport({
+      command: process.execPath, args: ["--no-env-file", join(import.meta.dir, "../src/adapters/review/mcp.ts")],
+      env: {
+        REVIEW_GIT_DIR: root, REVIEW_RESULT: result,
+        REVIEW_REQUEST: JSON.stringify({ ...request, base_sha, head_sha }),
+      },
+    }))
+    try {
+      expect((await client.listTools()).tools.map((tool) => tool.name)).toEqual(["submit_result"])
+      const policy = { path: "architecture.md", line: 1, quote: "Keep the ledger atomic." }
+      const finding = { rule: "Atomic ledger", policy, change: policy, consequence: "Ledger splits." }
+      const args = { status: "findings" as const, findings: [finding], question: null }
+      expect((await client.callTool({ name: "submit_result", arguments: args })).isError).toBe(true)
+      finding.change = { ...policy, quote: "Use two commits." }
+      finding.policy = { path: "balance.py", line: 1, quote: "session.commit()" }
+      const unsupportedPolicy = await client.callTool({ name: "submit_result", arguments: args })
+      expect(unsupportedPolicy.isError).toBe(true)
+      expect(JSON.stringify(unsupportedPolicy.content)).toContain("policy citation must come from documentation")
+      finding.policy = policy
+      expect((await client.callTool({ name: "submit_result", arguments: args })).isError).toBeFalsy()
+      expect((await client.callTool({ name: "submit_result", arguments: args })).isError).toBe(true)
+      expect(verdictSchema.parse(await Bun.file(result).json())).toEqual(args)
+    } finally {
+      await client.close()
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})

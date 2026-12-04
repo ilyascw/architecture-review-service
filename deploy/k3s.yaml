@@ -1,0 +1,111 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: archreview-system
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: archreview-jobs
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: archreview-api
+  namespace: archreview-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: archreview-job-access
+  namespace: archreview-jobs
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create", "get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: archreview-job-access
+  namespace: archreview-jobs
+subjects:
+  - kind: ServiceAccount
+    name: archreview-api
+    namespace: archreview-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: archreview-job-access
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: archreview-jobs
+  namespace: archreview-jobs
+spec:
+  hard:
+    count/jobs.batch: "250"
+    pods: "8"
+    requests.cpu: "2"
+    requests.memory: 2Gi
+    limits.cpu: "8"
+    limits.memory: 6Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: archreview-api
+  namespace: archreview-system
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: archreview-api}
+  template:
+    metadata:
+      labels: {app: archreview-api}
+    spec:
+      serviceAccountName: archreview-api
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: api
+          image: registry.example/archreview:configure-before-deploy
+          env:
+            - name: REVIEW_JOB_NAMESPACE
+              value: archreview-jobs
+            - name: REVIEW_MODEL
+              value: opencode-go/deepseek-v4.1-flash
+          envFrom:
+            - configMapRef: {name: archreview-api}
+            - secretRef: {name: archreview-db}
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 384Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: archreview-api
+  namespace: archreview-system
+spec:
+  selector: {app: archreview-api}
+  ports:
+    - {name: http, port: 8080, targetPort: http}

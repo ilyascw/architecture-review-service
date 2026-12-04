@@ -1,0 +1,44 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "{env:REVIEW_MODEL}",
+  "small_model": "{env:REVIEW_MODEL}",
+  "default_agent": "architecture-reviewer",
+  "agents": {
+    "architecture-reviewer": {
+      "mode": "primary",
+      "steps": 16,
+      "system": "{file:reviewer.md}",
+      "permissions": [
+        { "action": "*", "resource": "*", "effect": "deny" },
+        { "action": "read", "resource": "*", "effect": "allow" },
+        { "action": "glob", "resource": "*", "effect": "allow" },
+        { "action": "grep", "resource": "*", "effect": "allow" },
+        { "action": "skill", "resource": "architecture-evidence", "effect": "allow" },
+        { "action": "result_submit_result", "resource": "*", "effect": "allow" }
+      ]
+    }
+  },
+  "permissions": [
+    { "action": "*", "resource": "*", "effect": "deny" }
+  ],
+  "mcp": {
+    "servers": {
+      "result": {
+        "type": "local",
+        "command": ["{env:REVIEW_BUN}", "--no-env-file", "{env:REVIEW_MCP_ENTRY}"],
+        "codemode": false
+      }
+    }
+  },
+  "policies": [
+    { "action": "provider.use", "resource": "*", "effect": "deny" },
+    { "action": "mcp.use", "resource": "*", "effect": "deny" },
+    { "action": "skill.use", "resource": "*", "effect": "deny" },
+    { "action": "plugin.use", "resource": "*", "effect": "deny" },
+    { "action": "provider.use", "resource": "{env:REVIEW_PROVIDER}", "effect": "allow" },
+    { "action": "mcp.use", "resource": "result", "effect": "allow" },
+    { "action": "skill.use", "resource": "architecture-evidence", "effect": "allow" }
+  ],
+  "compaction": { "auto": false },
+  "snapshots": false
+}

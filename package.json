@@ -1,0 +1,24 @@
+{
+  "name": "architecture-review-service",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "api": "bun --no-env-file src/api.ts",
+    "worker": "bun --no-env-file src/worker.ts",
+    "review:local": "bun --no-env-file src/review-local.ts",
+    "check": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.26.0",
+    "@opencode/sdk": "2.4.3",
+    "hono": "^4.12.0",
+    "jose": "^6.1.0",
+    "zod": "^4.3.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "typescript": "^6.0.0"
+  }
+}
