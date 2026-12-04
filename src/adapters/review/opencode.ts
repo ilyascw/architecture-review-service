@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url"
 import { verdictSchema, type AactCheck, type ReviewRequest, type TraceEvent, type Verdict } from "../../contracts"
 import { requiredEnv } from "../../config"
 import { GitSource } from "./git-source"
+import { toolTrace } from "./trace"
 
 export class AgentError extends Error {
   constructor(readonly code: string, readonly trace: TraceEvent[] = []) {
@@ -87,7 +88,7 @@ export async function review(
     const messages = await host.sessions.context({ sessionID }, { signal })
     const trace: TraceEvent[] = messages.flatMap((message) => message.type === "assistant"
       ? message.content.flatMap((part) => part.type === "tool"
-        ? [{ tool: part.name, status: part.state.status }] : [])
+        ? [toolTrace(work, part.name, part.state.status, part.state.input)] : [])
       : [])
     const saved = Bun.file(result)
     if (!await saved.exists()) throw new AgentError("verdict_missing", trace)

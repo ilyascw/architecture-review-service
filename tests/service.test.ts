@@ -10,6 +10,7 @@ import { buildApp } from "../src/adapters/http"
 import { Jobs, KubernetesError } from "../src/adapters/kubernetes"
 import { GitSource } from "../src/adapters/review/git-source"
 import { checkArchitecture } from "../src/adapters/review/aact"
+import { toolTrace } from "../src/adapters/review/trace"
 import { selectReview } from "../src/application/review-route"
 import { runReview } from "../src/application/run-review"
 import { reviewRuns } from "../src/application/reviews"
@@ -150,6 +151,24 @@ test("routing sends transaction boundaries and uncertain code to full review", (
   expect(selectReview(["backend/groups.py"], "+value = 42\n", []).status).toBe("uncertain")
   expect(selectReview(["CHANGELOG.md"], "+Update wording\n", []).status).toBe("not_selected")
   expect(selectReview(["CHANGELOG.md"], "+Update wording\n", ["architecture-review"]).status).toBe("manual")
+})
+
+test("the public trace keeps observable action metadata and omits private inputs", () => {
+  const work = "/tmp/review"
+  expect(toolTrace(work, "read", "completed", {
+    path: "/tmp/review/head/src/balance.py", offset: 60, limit: 25,
+  })).toEqual({ tool: "read", status: "completed", path: "head/src/balance.py", offset: 60, limit: 25 })
+  expect(toolTrace(work, "grep", "completed", {
+    path: "base", pattern: "balance_transactions|UnitOfWork",
+  })).toEqual({ tool: "grep", status: "completed", path: "base", query: "balance_transactions|UnitOfWork" })
+  expect(JSON.stringify(toolTrace(work, "grep", "error", {
+    path: "/etc/private", pattern: "api_key=private-test-value",
+  }))).toBe('{"tool":"grep","status":"error"}')
+  expect(toolTrace(work, "result_submit_result", "completed", {
+    notes: "internal text",
+  })).toEqual({ tool: "result_submit_result", status: "completed" })
+  expect(toolTrace(work, "skill", "completed", { id: "architecture-evidence" }))
+    .toEqual({ tool: "skill", status: "completed", skill: "architecture-evidence" })
 })
 
 test("Git snapshots and MCP validate exact revisions and accept one verdict", async () => {

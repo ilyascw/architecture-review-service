@@ -35,7 +35,15 @@ export const verdictSchema = verdictPayloadSchema.refine(({ status, findings, qu
 export type ReviewRequest = z.infer<typeof reviewRequestSchema>
 export type Citation = z.infer<typeof citationSchema>
 export type Verdict = z.infer<typeof verdictSchema>
-export type TraceEvent = { tool: string; status: string }
+export type TraceEvent = {
+  tool: string
+  status: string
+  path?: string
+  query?: string
+  offset?: number
+  limit?: number
+  skill?: string
+}
 export type ReviewRoute = {
   status: "significant" | "uncertain" | "not_selected" | "manual"
   reason: string
