@@ -6,7 +6,7 @@
   "agents": {
     "architecture-reviewer": {
       "mode": "primary",
-      "steps": 16,
+      "steps": 24,
       "system": "{file:reviewer.md}",
       "permissions": [
         { "action": "*", "resource": "*", "effect": "deny" },

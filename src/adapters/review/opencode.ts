@@ -2,17 +2,21 @@ import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
-import { verdictSchema, type ReviewRequest, type TraceEvent, type Verdict } from "../../contracts"
+import { verdictSchema, type AactCheck, type ReviewRequest, type TraceEvent, type Verdict } from "../../contracts"
 import { requiredEnv } from "../../config"
 import { GitSource } from "./git-source"
 
 export class AgentError extends Error {
-  constructor(readonly code: string) {
+  constructor(readonly code: string, readonly trace: TraceEvent[] = []) {
     super(code)
   }
 }
 
-export async function review(source: GitSource, request: ReviewRequest): Promise<{ verdict: Verdict; trace: TraceEvent[] }> {
+export async function review(
+  source: GitSource,
+  request: ReviewRequest,
+  context: { diff: string; aact: AactCheck[] },
+): Promise<{ verdict: Verdict; trace: TraceEvent[] }> {
   const model = requiredEnv("REVIEW_MODEL")
   const separator = model.indexOf("/")
   const provider = model.slice(0, separator)
@@ -46,7 +50,7 @@ export async function review(source: GitSource, request: ReviewRequest): Promise
     await mkdir(work)
     await source.materialize(request.base_sha, join(work, "base"))
     await source.materialize(request.head_sha, join(work, "head"))
-    await writeFile(diff, await source.diff(request))
+    await writeFile(diff, context.diff)
     Object.assign(process.env, env)
 
     const { OpenCode } = await import("@opencode/sdk")
@@ -62,7 +66,7 @@ export async function review(source: GitSource, request: ReviewRequest): Promise
     try {
       if ((await stream.next()).done) throw new AgentError("agent_event_stream_closed")
       await host.sessions.prompt({
-        sessionID, text: "Review the attached diff.",
+        sessionID, text: `Review the attached diff. AACT coverage for head (ACL and cycles only): ${JSON.stringify(context.aact)}`,
         files: [{ uri: pathToFileURL(diff).href, name: "diff.txt" }],
       }, { signal })
       while (true) {
@@ -80,14 +84,14 @@ export async function review(source: GitSource, request: ReviewRequest): Promise
     } finally {
       await stream.return?.()
     }
-    const saved = Bun.file(result)
-    if (!await saved.exists()) throw new AgentError("verdict_missing")
-    const verdict = verdictSchema.parse(await saved.json())
     const messages = await host.sessions.context({ sessionID }, { signal })
     const trace: TraceEvent[] = messages.flatMap((message) => message.type === "assistant"
       ? message.content.flatMap((part) => part.type === "tool"
         ? [{ tool: part.name, status: part.state.status }] : [])
       : [])
+    const saved = Bun.file(result)
+    if (!await saved.exists()) throw new AgentError("verdict_missing", trace)
+    const verdict = verdictSchema.parse(await saved.json())
     return { verdict, trace }
   } catch (error) {
     if (signal.aborted) throw new AgentError("agent_deadline_exceeded")

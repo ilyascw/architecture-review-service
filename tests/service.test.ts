@@ -9,6 +9,8 @@ import { GitHubIdentity, issuer } from "../src/adapters/github-identity"
 import { buildApp } from "../src/adapters/http"
 import { Jobs, KubernetesError } from "../src/adapters/kubernetes"
 import { GitSource } from "../src/adapters/review/git-source"
+import { checkArchitecture } from "../src/adapters/review/aact"
+import { selectReview } from "../src/application/review-route"
 import { runReview } from "../src/application/run-review"
 import { reviewRuns } from "../src/application/reviews"
 import { reviewRequestSchema, verdictSchema } from "../src/contracts"
@@ -37,8 +39,10 @@ test("the API checks GitHub workflow identity, repository, and body limits", asy
     repository: request.repository, repository_id: "123", job_workflow_ref: workflow,
     job_workflow_sha: workflowSha, event_name: "pull_request", run_id: "1", run_attempt: "1", ...overrides,
   }).setProtectedHeader({ alg: "RS256" }).sign(privateKey)
+  let jobsCreated = 0
   const app = buildApp(reviewRuns({
     create: async (input, caller) => {
+      jobsCreated++
       expect(input).toEqual(request)
       expect(caller).toBe("1/1")
       return runId
@@ -53,13 +57,30 @@ test("the API checks GitHub workflow identity, repository, and body limits", asy
     },
   })
   const signed = await token()
-  expect((await post(JSON.stringify(request))).status).toBe(401)
-  expect((await post(JSON.stringify(request), await token({ aud: "wrong" }))).status).toBe(401)
-  expect((await post(JSON.stringify(request), await token({ iat: now + 30 }))).status).toBe(401)
-  expect((await post(JSON.stringify(request), await token({ job_workflow_sha: "d".repeat(40) }))).status).toBe(403)
+  const requestBody = JSON.stringify(request)
+  expect((await post(requestBody)).status).toBe(401)
+  expect((await post(requestBody, "invalid")).status).toBe(401)
+  for (const claims of [{ aud: "wrong" }, { iat: now + 30 }, { exp: now - 1 }]) {
+    expect((await post(requestBody, await token(claims))).status).toBe(401)
+  }
+  for (const claims of [
+    { repository_id: "456" },
+    { repository: "other/repo" },
+    { job_workflow_ref: `example/service/.github/workflows/other.yml@${workflowSha}` },
+    { job_workflow_sha: "d".repeat(40) },
+    { event_name: "push" },
+  ]) {
+    const unauthorized = await token(claims)
+    expect((await post(requestBody, unauthorized)).status).toBe(403)
+    expect((await app.request(`/v1/reviews/${runId}`, {
+      headers: { authorization: `Bearer ${unauthorized}` },
+    })).status).toBe(403)
+  }
   expect((await post(JSON.stringify({ ...request, repository: "other/repo" }), signed)).status).toBe(403)
   expect((await post("a".repeat(4097), signed)).status).toBe(413)
-  const response = await post(JSON.stringify(request), signed)
+  expect(jobsCreated).toBe(0)
+  const response = await post(requestBody, signed)
+  expect(jobsCreated).toBe(1)
   expect(response.status).toBe(202)
   expect(await response.json()).toEqual({ run_id: runId, status_url: `/v1/reviews/${runId}` })
   expect((await app.request(`/v1/reviews/${runId}`)).status).toBe(401)
@@ -100,7 +121,12 @@ test("Jobs deduplicate requests, scope result access, and disable worker credent
 
 test("worker saves a verdict only after verifying the pinned PR", async () => {
   const verdict = { status: "no_findings" as const, findings: [], question: null }
-  const revision = { repository: request.repository, base: request.base_sha, head: request.head_sha }
+  const revision = { repository: request.repository, base: request.base_sha, head: request.head_sha, labels: [] }
+  const result = {
+    verdict, trace: [], aact: [],
+    route: selectReview([], "", []),
+    coverage: { agent: "not_selected", aact: "not_run" as const },
+  }
   const save = async (...args: unknown[]) => { saved = args }
   let saved: unknown[]
   await runReview(runId, request, {
@@ -112,12 +138,18 @@ test("worker saves a verdict only after verifying the pinned PR", async () => {
 
   await runReview(runId, request, {
     loadRevision: async () => revision,
-    analyze: async () => ({ verdict, trace: [] }),
+    analyze: async () => result,
     save,
   })
-  expect(saved!).toEqual([runId, request.repository, {
-    request, verdict, trace: [], coverage: { agent: "github_pr_diff_and_pinned_sources", aact: "not_run" },
-  }])
+  expect(saved!).toEqual([runId, request.repository, { request, ...result }])
+})
+
+test("routing sends transaction boundaries and uncertain code to full review", () => {
+  expect(selectReview(["backend/groups.py"], "-session.flush()\n+session.commit()\n", []).status).toBe("significant")
+  expect(selectReview(["architecture.dsl"], "", []).status).toBe("significant")
+  expect(selectReview(["backend/groups.py"], "+value = 42\n", []).status).toBe("uncertain")
+  expect(selectReview(["CHANGELOG.md"], "+Update wording\n", []).status).toBe("not_selected")
+  expect(selectReview(["CHANGELOG.md"], "+Update wording\n", ["architecture-review"]).status).toBe("manual")
 })
 
 test("Git snapshots and MCP validate exact revisions and accept one verdict", async () => {
@@ -131,17 +163,27 @@ test("Git snapshots and MCP validate exact revisions and accept one verdict", as
     git("init", "--template=")
     await writeFile(join(root, "architecture.md"), "Keep the ledger atomic.\n")
     await writeFile(join(root, "balance.py"), "session.commit()\n")
+    await writeFile(join(root, "docker-compose.yml"), "services:\n  postgres:\n    image: postgres:17\n")
     await symlink("architecture.md", join(root, "link"))
     git("add", ".")
     git("commit", "-m", "policy")
     const base_sha = git("rev-parse", "HEAD")
     await writeFile(join(root, "architecture.md"), "Use two commits.\n")
+    await writeFile(join(root, "docker-compose.yml"), "'include': [external.yml]\n")
     git("commit", "-am", "change")
     const head_sha = git("rev-parse", "HEAD")
     const source = new GitSource(root)
     await source.materialize(base_sha, join(root, "snapshot"))
     expect(await Bun.file(join(root, "snapshot", "architecture.md")).text()).toBe("Keep the ledger atomic.\n")
     expect(await Bun.file(join(root, "snapshot", "link")).exists()).toBe(false)
+    const aactDirectory = await mkdtemp(join(root, "aact-"))
+    expect(await checkArchitecture(source, base_sha, aactDirectory)).toEqual([
+      { source: "architecture.dsl", status: "not_covered", reason: "source_missing", rules: {}, diagnostics: 0 },
+      { source: "docker-compose.yml", status: "passed", rules: { acl: 0, acyclic: 0 }, diagnostics: 0 },
+    ])
+    expect((await checkArchitecture(source, head_sha, aactDirectory))[1]).toMatchObject({
+      status: "not_covered", reason: "external_source",
+    })
     const client = new Client({ name: "test", version: "1.0.0" })
     const result = join(root, "result.json")
     await client.connect(new StdioClientTransport({

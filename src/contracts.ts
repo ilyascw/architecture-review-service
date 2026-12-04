@@ -36,7 +36,24 @@ export type ReviewRequest = z.infer<typeof reviewRequestSchema>
 export type Citation = z.infer<typeof citationSchema>
 export type Verdict = z.infer<typeof verdictSchema>
 export type TraceEvent = { tool: string; status: string }
-export type ReviewResult = { request: ReviewRequest } & (
-  | { error: string }
-  | { verdict: Verdict; trace: TraceEvent[]; coverage: { agent: string; aact: string } }
+export type ReviewRoute = {
+  status: "significant" | "uncertain" | "not_selected" | "manual"
+  reason: string
+}
+export type AactCheck = {
+  source: string
+  status: "passed" | "violations" | "not_covered" | "error"
+  rules: Record<string, number>
+  diagnostics: number
+  reason?: string
+}
+export type ReviewDetails = {
+  route: ReviewRoute
+  aact: AactCheck[]
+  coverage: { agent: string; aact: "checked" | "not_covered" | "error" | "not_run" }
+}
+export type ReviewAnalysis = (
+  | ({ error: string; trace?: TraceEvent[] } & Partial<ReviewDetails>)
+  | ({ verdict: Verdict; trace: TraceEvent[] } & ReviewDetails)
 )
+export type ReviewResult = { request: ReviewRequest } & ReviewAnalysis

@@ -2,7 +2,7 @@ import type { ReviewRequest, ReviewResult } from "../contracts"
 
 export type ReviewStatus =
   | { status: "queued" | "running" }
-  | { status: "failed"; error?: string }
+  | { status: "failed"; error?: string; result?: ReviewResult }
   | { status: "completed"; result: ReviewResult }
 
 export type JobState = "queued" | "running" | "failed" | "succeeded"
@@ -34,7 +34,7 @@ export function reviewRuns(jobs: ReviewJobs, results: ReviewResultReader) {
 
       const result = await results.get(runId, repository)
       if (!result) return { status: "failed", error: "result_missing" }
-      if ("error" in result) return { status: "failed", error: result.error }
+      if ("error" in result) return { status: "failed", error: result.error, result }
       return { status: "completed", result }
     },
   }

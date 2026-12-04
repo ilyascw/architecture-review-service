@@ -1,12 +1,10 @@
-import type { ReviewRequest, ReviewResult, TraceEvent, Verdict } from "../contracts"
+import type { ReviewAnalysis, ReviewRequest, ReviewResult } from "../contracts"
 
-export type PullRequestRevision = { repository: string; base: string; head: string }
-
-export type ReviewAnalysis = { verdict: Verdict; trace: TraceEvent[] } | { error: string }
+export type PullRequestRevision = { repository: string; base: string; head: string; labels: string[] }
 
 interface ReviewWorkerPorts {
   loadRevision(request: ReviewRequest): Promise<PullRequestRevision | null>
-  analyze(request: ReviewRequest): Promise<ReviewAnalysis>
+  analyze(request: ReviewRequest, revision: PullRequestRevision): Promise<ReviewAnalysis>
   save(runId: string, repository: string, result: ReviewResult): Promise<void>
 }
 
@@ -23,10 +21,5 @@ async function analyzeReview(request: ReviewRequest, ports: ReviewWorkerPorts): 
     revision.repository.toLowerCase() !== request.repository.toLowerCase()
   ) return { request, error: "invalid_source_revision_or_diff" }
 
-  const analysis = await ports.analyze(request)
-  if ("error" in analysis) return { request, error: analysis.error }
-  return {
-    request, ...analysis,
-    coverage: { agent: "github_pr_diff_and_pinned_sources", aact: "not_run" },
-  }
+  return { request, ...await ports.analyze(request, revision) }
 }

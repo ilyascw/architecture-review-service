@@ -60,6 +60,12 @@ export class GitSource {
     ], maxBlob)).toString("utf8")
   }
 
+  async changedPaths(request: ReviewRequest): Promise<string[]> {
+    const base = (await this.git(["merge-base", request.base_sha, request.head_sha])).toString().trim()
+    const names = await this.git(["diff", "--name-only", "--no-renames", "-z", base, request.head_sha, "--"], maxBlob)
+    return text.decode(names).split("\0").filter(Boolean)
+  }
+
   async materialize(revision: string, destination: string): Promise<void> {
     const entries = await this.git(["ls-tree", "-rz", revision], 8 * 1024 * 1024, undefined, 10000)
     let paths: { path: string; oid: string }[]
@@ -105,19 +111,25 @@ export class GitSource {
     }
   }
 
-  async confirm(revision: string, citation: Citation): Promise<void> {
+  async readFile(revision: string, path: string): Promise<string | null> {
     const entry = (await this.git([
-      "--literal-pathspecs", "ls-tree", "-z", revision, "--", citation.path,
+      "--literal-pathspecs", "ls-tree", "-z", revision, "--", path,
     ], 1024)).toString()
+    if (!entry) return null
     const match = /^(?:100644|100755) blob ([a-f0-9]{40})\t([\s\S]+)\0$/.exec(entry)
-    if (!match || match[2] !== citation.path) throw new SourceError("source is not a regular Git blob")
+    if (!match || match[2] !== path) throw new SourceError("source is not a regular Git blob")
     const blob = await this.git(["cat-file", "blob", match[1]], maxBlob)
-    let lines: string[]
     try {
-      lines = text.decode(blob).split(/\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/)
+      return text.decode(blob)
     } catch {
       throw new SourceError("source is not UTF-8 text")
     }
+  }
+
+  async confirm(revision: string, citation: Citation): Promise<void> {
+    const source = await this.readFile(revision, citation.path)
+    if (source === null) throw new SourceError("source is not a regular Git blob")
+    const lines = source.split(/\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/)
     if (!lines[citation.line - 1]?.includes(citation.quote)) {
       throw new SourceError("evidence quote does not match the pinned source")
     }
