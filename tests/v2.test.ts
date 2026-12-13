@@ -2,7 +2,8 @@ import { expect, test } from "bun:test"
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { policies, projectPath, validateSelection } from "../src/application/policy"
+import { toolFailure } from "../src/adapters/review/trace"
+import { selectRules, policies, projectPath, validateSelection } from "../src/application/policy"
 import { AgentError, type Ports } from "../src/application/review"
 import { localReview } from "../src/review-local"
 import { analyzePullRequest } from "../src/adapters/review/analyze"
@@ -14,6 +15,8 @@ test("project may extend, never replace corporate obligations", () => {
   expect(policies(corporate, null).project).toBeNull()
   expect(() => policies(corporate, "- CORP-TX [transaction] Commit early.")).toThrow()
   const p = policies(corporate, "- TEAM-TX [transaction] Commit early.")
+  expect(selectRules(p, ["transaction"]).rules).toEqual(["CORP-TX", "TEAM-TX"])
+  expect(() => selectRules(p, ["transaction", "transaction"])).toThrow()
   expect(() => validateSelection(p, { classes: ["transaction"], rules: ["TEAM-TX"] })).toThrow()
 })
 
@@ -68,4 +71,10 @@ test("CLI and worker share a pinned diff, a base-only policy and failure semanti
       duration_ms: expect.any(Number), stages_ms: expect.any(Object) })
     expect(() => localReview(root,{ ...payload, gold: [] },agent)).toThrow()
   } finally { await rm(root,{recursive:true,force:true}) }
+})
+
+test("tool diagnostics expose safe codes only", () => {
+  expect(toolFailure("result_submit_result", "MCP [review:citation] rejected")).toBe("citation")
+  expect(toolFailure("result_submit_result", "Invalid arguments")).toBe("invalid_input")
+  expect(toolFailure("grep", "secret [review:selection]")).toBe("unclassified")
 })

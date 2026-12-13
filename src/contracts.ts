@@ -45,6 +45,8 @@ export type Citation = z.infer<typeof citationSchema>
 export type Verdict = z.infer<typeof verdictSchema>
 export type TraceEvent = {
   elapsed_ms?: number
+  duration_ms?: number
+  error_code?: string
   tool: string
   status: string
   path?: string

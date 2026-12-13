@@ -43,3 +43,14 @@ export function toolTrace(
   }
   return event
 }
+
+export function toolFailure(tool: string, message: string): string {
+  if (tool === "result_submit_result") {
+    const code = /\[review:(selection|citation|verdict)\]/.exec(message)?.[1]
+    if (code) return code
+    if (/invalid (input|arguments)|schema|validation error/i.test(message)) return "invalid_input"
+  }
+  if (/timed? ?out/i.test(message)) return "timeout"
+  if (/permission denied/i.test(message)) return "permission_denied"
+  return "unclassified"
+}

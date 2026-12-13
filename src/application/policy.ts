@@ -31,9 +31,15 @@ export function policies(corporate: string, project: string | null) {
 export type Policies = ReturnType<typeof policies>
 
 // Project rules are additive. A repository cannot replace or deselect a corporate rule.
+export function selectRules(policy: Policies, selected: Selection["classes"]): Selection {
+  if (new Set(selected).size !== selected.length) throw new PolicyError()
+  const rules = [...policy.corporate.rules, ...policy.project?.rules ?? []]
+    .filter(r => selected.some(c => c === r.category)).map(r => r.id)
+  return { classes: selected, rules }
+}
+
 export function validateSelection(policy: Policies, input: Selection) {
-  const required = [...policy.corporate.rules, ...policy.project?.rules ?? []]
-    .filter(r => input.classes.some(c => c === r.category)).map(r => r.id)
-  if (new Set(input.classes).size !== input.classes.length || required.length !== input.rules.length ||
+  const required = selectRules(policy, input.classes).rules
+  if (required.length !== input.rules.length ||
       required.some(id => !input.rules.includes(id))) throw new PolicyError()
 }

@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { revisionsSchema, verdictPayloadSchema, verdictSchema } from "../../contracts"
 import { requiredEnv } from "../../config"
 import { GitSource, SourceError } from "./git-source"
-import { corporatePath, policies, PolicyError, projectPath, selection, validateSelection } from "../../application/policy"
+import { corporatePath, policies, PolicyError, projectPath, selection, selectRules } from "../../application/policy"
 
 const request = revisionsSchema.parse(JSON.parse(requiredEnv("REVIEW_REQUEST")))
 const source = new GitSource(requiredEnv("REVIEW_GIT_DIR"))
@@ -17,11 +17,11 @@ const policyPath = /(?:\.(?:md|mdx|rst|adoc|txt|dsl|ya?ml|json|toml|proto|graphq
 
 server.registerTool("submit_result", {
   description: "Submit the final review exactly once, with exact citations from base and head.",
-  inputSchema: verdictPayloadSchema.extend({ selection }),
+  inputSchema: verdictPayloadSchema.extend({ selection: selection.pick({ classes: true }).strict() }),
 }, async (input) => {
   try {
-    const { selection: selected, ...payload } = input
-    validateSelection(policy, selected)
+    const { selection: requested, ...payload } = input
+    const selected = selectRules(policy, requested.classes)
     const verdict = verdictSchema.parse(payload)
     for (const finding of verdict.findings) {
       if (!selected.rules.includes(finding.rule)) throw new PolicyError()
@@ -47,10 +47,10 @@ server.registerTool("submit_result", {
     return { content: [{ type: "text", text: "Review result accepted. End the review." }] }
   } catch (error) {
     const code = error instanceof PolicyError ? "selection" : error instanceof SourceError ? "citation" : "verdict"
-    await writeFile(resultPath + ".errors", code + "\n", { flag: "a", mode: 0o600 })
+
     const message = error instanceof SourceError ? error.message : error instanceof PolicyError
-      ? "Select all matching IDs from both catalogs and use a selected ID for each finding.rule." : "Invalid or already submitted verdict."
-    return { isError: true, content: [{ type: "text", text: message }] }
+      ? "Use unique classes. Each finding.rule must belong to a selected class." : "Invalid or already submitted verdict."
+    return { isError: true, content: [{ type: "text", text: `[review:${code}] ${message}` }] }
   }
 })
 

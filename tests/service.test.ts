@@ -216,7 +216,7 @@ test("Git snapshots and MCP validate exact revisions and accept one verdict", as
       expect((await client.listTools()).tools.map((tool) => tool.name)).toEqual(["submit_result"])
       const policy = { path: "architecture.md", line: 1, quote: "Keep the ledger atomic." }
       const finding = { rule: "CORP-TX", policy, change: policy, consequence: "Ledger splits." }
-      const args = { selection: { classes: ["transaction"], rules: ["CORP-TX"] }, status: "findings" as const, findings: [finding], question: null }
+      const args = { selection: { classes: ["transaction"] }, status: "findings" as const, findings: [finding], question: null }
       expect((await client.callTool({ name: "submit_result", arguments: args })).isError).toBe(true)
       finding.change = { ...policy, quote: "Use two commits." }
       finding.policy = { path: "balance.py", line: 1, quote: "session.commit()" }
@@ -229,6 +229,7 @@ test("Git snapshots and MCP validate exact revisions and accept one verdict", as
       finding.rule = "CORP-TX"
       expect((await client.callTool({ name: "submit_result", arguments: args })).isError).toBeFalsy()
       expect((await client.callTool({ name: "submit_result", arguments: args })).isError).toBe(true)
+      expect((await Bun.file(result).json()).selection.rules).toEqual(["CORP-TX"])
       expect((await Bun.file(result).json()).verdict).toEqual(verdictSchema.parse({ status: args.status, findings: args.findings, question: null }))
     } finally {
       await client.close()

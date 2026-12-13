@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import { verdictSchema, type TraceEvent } from "../../contracts"
 import { GitSource } from "./git-source"
-import { toolTrace } from "./trace"
+import { toolTrace, toolFailure } from "./trace"
 
 import { AgentError, type AgentContext, type AgentResult, type Usage } from "../../application/review"
 import { selection } from "../../application/policy"
@@ -56,6 +56,7 @@ export async function investigate(source: GitSource, context: AgentContext): Pro
   }
   const previous = new Map(Object.keys(env).map((key) => [key, process.env[key]]))
   const progress: TraceEvent[] = []
+  const epoch = Date.now()
   const start = performance.now()
   const signal = AbortSignal.timeout(180000)
   try {
@@ -115,20 +116,29 @@ export async function investigate(source: GitSource, context: AgentContext): Pro
       await stream.return?.()
     }
     const messages = await host.sessions.context({ sessionID }, { signal: AbortSignal.timeout(3000) })
-    const trace: TraceEvent[] = messages.flatMap((message) => message.type === "assistant"
-      ? message.content.flatMap((part) => part.type === "tool"
-        ? [toolTrace(work, part.name, part.state.status, part.state.input)] : [])
-      : [])
-    trace.unshift(...progress)
+    const trace = [...progress]
+    for (const message of messages) {
+      if (message.type !== "assistant") continue
+      for (const part of message.content) {
+        if (part.type !== "tool") continue
+        const item = toolTrace(work, part.name, part.state.status, part.state.input)
+        const began = part.time.ran ?? part.time.created
+        item.elapsed_ms = began - epoch
+        if (part.time.completed !== undefined) item.duration_ms = part.time.completed - began
+        if (part.state.status === "error") {
+          item.error_code = toolFailure(part.name, part.state.error.message)
+          if (part.name === "result_submit_result" && ["selection","citation","verdict"].includes(item.error_code))
+            trace.push({tool: "validation", status: item.error_code, elapsed_ms: (part.time.completed ?? began) - epoch})
+        }
+        trace.push(item)
+      }
+    }
+    trace.sort((a,b) => a.elapsed_ms! - b.elapsed_ms!)
     const usage = totalUsage(messages.filter(m => m.type === "assistant"))
     // Failed streams may not contain the final billable step.
     if (failure) {
       usage.usd = null
       usage.source = null
-    }
-    const errors = Bun.file(result + ".errors")
-    if (await errors.exists()) {
-      for (const status of (await errors.text()).trim().split("\n")) trace.push({ tool: "validation", status })
     }
     if (failure) throw new AgentError(failure, trace, usage)
     const saved = Bun.file(result)
