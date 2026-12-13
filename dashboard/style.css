@@ -141,7 +141,7 @@ main > details { padding:16px 0; border-block:1px solid var(--border) }
 .kpis strong {display:block;font-size:42px;font-weight:600;letter-spacing:-1.6px;line-height:1.35}
 .kpis > div:first-child strong {color:var(--blue)}
 .kpis span {font-size:15px;font-weight:550;color:inherit}
-.kpis small, .plot-info, .journal-help, footer {color:var(--muted);font-size:13px}
+.kpis small, .plot-info, footer {color:var(--muted);font-size:13px}
 .agreement {background:#e5f1eb;padding:12px 18px;border-left:3px solid #18816e}
 .agreement p,.agreement span {font-size:14px;color:#24483c;margin:0}
 .agreement span {margin-left:16px}
@@ -173,51 +173,35 @@ i.other {background:#8361bf}
 .reason {position:relative;padding:16px 0 12px;border-bottom:3px solid #e7ebe9}
 .reason i {position:absolute;bottom:-3px;height:3px;background:#d3633e}
 .reason svg,.failure-total svg {color:var(--muted)}
-.issues {max-width:740px}
-.issues > button {
-  width: 100%;
-  text-align: left;
-  padding: 11px 0;
-  border-bottom: 1px solid #e0e6e3;
-  font-size: 13px;
+.failures h2 {display:flex;align-items:center;gap:4px}
+.failures h2 button {padding:5px;color:var(--muted);border-radius:50%}
+.failures h2 button:hover {background:#dfeee7;color:var(--blue)}
+.reason {text-align:left}
+.views {
+  display:flex;
+  gap:28px;
+  border-block:1px solid var(--border);
+  scroll-margin-top:12px;
 }
-.issues > button span {
-  margin-right: auto;
-}
-.issues button:hover span {
-  color: var(--blue);
-}
-.issues button svg {
-  width: 14px;
-  height: 15px;
-}
-.issues > button b {
-  white-space: nowrap;
-}
-.breakdown {
-  margin: 14px 0 0;
-  font-size: 13px;
-}
-.breakdown button {
-  display: grid;
-  grid-template-columns: 145px auto 22px;
-  width: 100%;
-  padding: 3px 0;
-  text-align: left;
-}
-.breakdown button div {
-  background: #f0f2f7;
-  border-radius: 6px;
-  overflow: hidden;
-}
-.breakdown i {
-  height: 7px;
-  background: #d37a39;
-  border-radius: 6px;
-}
-.breakdown b {
-  text-align: right;
-}
+.views button {padding:14px 0 12px;font-weight:550;color:var(--muted);border-bottom:3px solid transparent}
+.views button[aria-pressed=true], .views button:hover {border-color:var(--blue);color:var(--blue)}
+.tools, .usage, #projects {padding:20px 0}
+.tools .scroll {margin-top:16px}
+.tools :is(th,td):not(:first-child) {text-align:right;width:18%}
+.tools tbody tr:last-child {font-weight:600;background:#eff4f1}
+.rejections {margin-top:24px;max-width:500px}
+.rejections div {display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border)}
+.rejections button {margin-top:12px;text-align:left}
+dialog.compact {inset:0;margin:auto;height:fit-content;width:min(460px,94%);max-height:92dvh;border-radius:12px}
+.compact .sheet {padding:24px;min-height:0}
+.compact h2 {margin-right:38px;font-size:19px}
+.compact .close {top:0}
+.explanation {margin-top:14px;border-top:1px solid var(--border);padding-top:12px}
+.explanation strong {float:right;color:var(--bad)}
+.explanation p {margin-top:4px}
+.compact .note {background:#eff4f1;color:#24483c;padding:10px 12px;margin-top:18px}
+#journal td small {display:block;margin-top:5px;color:var(--muted);white-space:normal;line-height:1.35}
+#journal .reset {margin-right:auto;font-size:13px}
 p {
   margin: 10px 0 0;
   line-height: 1.6;
@@ -225,8 +209,7 @@ p {
 #journal {
   padding: 0;
   overflow: hidden;
-  margin-top: 18px;
-  scroll-margin-top:16px;
+  margin-top: 4px;
 }
 #journal .flex,
 #journal > p {
@@ -242,7 +225,6 @@ table {
   white-space: nowrap;
   font-size: 14px;
 }
-.journal-help {margin-right:auto;margin-left:10px}
 th,
 td {
   padding: 12px 10px;
@@ -382,6 +364,8 @@ code {
   padding: 10px;
   color: var(--bad);
 }
+.alert p {margin:4px 0;color:inherit}
+.alert code {display:block;margin-top:6px}
 .event button {
   width: 100%;
   display: grid;
@@ -440,7 +424,6 @@ article p {
   .kpis > div {padding-inline:14px}
   .kpis small {display:block}
   .kpis strong {font-size:34px}
-  .journal-help {display:none}
   #journal .flex {flex-wrap:wrap}
   #journal :is(td,th):nth-child(2),#journal :is(td,th):nth-child(7) {display:none}
 }
@@ -460,6 +443,16 @@ article p {
   .kpis span {font-size:14px}
   .kpis small {font-size:12px}
   .agreement {padding:10px 14px}
+  .views {gap:0;justify-content:space-between}
+  .views button {font-size:clamp(11px,3.35vw,14px);padding:13px 0 10px}
+  .tools table {white-space:normal;font-size:13px}
+  .tools th {font-size:11px}
+  .tools td:last-child {width:22%}
+  .tools button {text-align:left}
+  .compact .sheet {padding:16px}
+  .compact h2 {font-size:17px}
+  #journal td:nth-child(5) {width:36%}
+  #journal td small {font-size:11px}
   .legend {gap:12px;flex-wrap:wrap}
   .legend button {font-size:13px;gap:4px}
   .panels {margin-top:22px}

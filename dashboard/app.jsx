@@ -8,6 +8,7 @@ import {
   Activity,
   ListFilter,
   BookOpen,
+  CircleQuestionMark,
   ArrowDownToLine,
 } from "lucide-react"
 
@@ -40,15 +41,16 @@ const names = {
 }
 const code = {
   duplicate_class: "Дубль класса",
-  mixed_mechanical: "Смешение классов",
+  mixed_mechanical: "Несовместимые категории",
   missing_class: "Пропущен класс",
   unknown_rule: "Неизвестное правило",
   selection: "Выбор правил",
-  citation: "Цитата",
+  citation: "Цитата не прошла проверку",
   verdict: "Вердикт",
   invalid_input: "Формат ввода",
   timeout: "Таймаут",
-  unclassified: "Без кода",
+  permission_denied: "Доступ запрещён",
+  unclassified: "Причина не указана",
   verdict_missing: "Нет вердикта",
   invalid_source_revision_or_diff: "Ревизия или diff отклонены",
   agent_deadline_exceeded: "Истёк лимит агента",
@@ -70,7 +72,14 @@ const counts = (items) =>
       return m
     }, {}),
   ).sort((a, b) => b[1] - a[1])
-const label = (t) => (t === "result_submit_result" ? "Отправка вердикта" : t)
+const label = t => ({
+  result_submit_result: "Отправка вердикта",
+  result_read_base: "Чтение исходной версии",
+  read: "Чтение файла",
+  grep: "Поиск по тексту",
+  glob: "Поиск файлов",
+  skill: "Загрузка правил",
+}[t] ?? t)
 const status = (r) =>
   result(r).error
     ? "Сбой"
@@ -190,7 +199,7 @@ function download(rows) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 
-function Modal({ close, children }) {
+function Modal({ close, children, compact }) {
   const ref = useRef()
   useEffect(() => {
     const node = ref.current
@@ -200,6 +209,8 @@ function Modal({ close, children }) {
   return (
     <dialog
       ref={ref}
+      className={compact ? "compact" : ""}
+      aria-labelledby={compact ? "failure-title" : undefined}
       onCancel={close}
       onClick={(e) => {
         if (e.target === ref.current) close()
@@ -262,8 +273,7 @@ function Projects({ rows, select }) {
       positive: items.filter(r => r.started.case.has_violation).length,
     })).sort((a, b) => b.failed - a.failed || b.total - a.total)
   return (
-    <details id="projects" open={location.hash === "#projects"}>
-      <summary>Результаты по проектам · {groups.length}</summary>
+    <section id="projects">
       <p>В последнем столбце — число PR с новым нарушением по эталону. Выберите проект, чтобы открыть его проверки.</p>
       <div className="scroll">
         <table>
@@ -277,17 +287,51 @@ function Projects({ rows, select }) {
           ))}</tbody>
         </table>
       </div>
-    </details>
+    </section>
   )
 }
 
-function Summary({ s, open, filter, select }) {
-  const { stats: m, rows } = s
-  const direction = m.series.scoring === "direction"
-  const detection = direction ? m.positive_alerts : m.detection
-  const decided = rows.filter(r => ["findings", "no_findings"].includes(result(r).verdict?.status))
-  const clean = rows.filter(r => !r.started.case.has_violation).length
-  const issues = rows.filter(problem)
+function failureInfo(s, error) {
+  const { limits } = s
+  const seconds = s.stats.series.timeout_s - 60
+  switch (error) {
+    case "verdict_missing":
+      return [
+        limits ? "Нет вердикта после " + limits.steps + " шагов" : "Нет вердикта",
+        "Агент закончил работу, но не отправил ответ или не исправил его после отказа валидатора.",
+      ]
+    case "agent_deadline_exceeded":
+      return ["Лимит времени · " + seconds + " с", "Сервис остановил агента по таймеру. У агента ещё могли оставаться шаги."]
+    case "invalid_source_revision_or_diff":
+      return limits
+        ? ["Diff больше " + limits.diffKiB + " КиБ", "Объём изменений превысил лимит. Сервис отклонил PR до запуска модели. Размеры проверили отдельно по Git."]
+        : ["Версия кода или diff отклонены", "Сервис не смог принять исходный код или изменения для проверки."]
+    default:
+      return [code[error] ?? error, "Этап и код ошибки указаны в журнале ревью."]
+  }
+}
+
+function FailureHelp({ s }) {
+  const failed = s.rows.filter(r => result(r).error)
+  const affected = s.rows.filter(r => errors(r).length)
+  return (
+    <>
+      <h2 id="failure-title">Что считается техническим сбоем?</h2>
+      <p>Проверка завершилась без результата. Если агент дал ответ и ошибся, это расхождение с эталоном.</p>
+      {counts(failed.map(r => result(r).error)).map(([k, v]) => {
+        const [name, description] = failureInfo(s, k)
+        return <div key={k} className="explanation">
+          <b>{name}</b><strong>{v}</strong><p>{description}</p>
+        </div>
+      })}
+      <p className="note">Один вызов может закончиться ошибкой, а ревью продолжится.
+        Всего ошибок инструментов — {affected.flatMap(errors).length}.
+        В {affected.filter(r => result(r).verdict).length} из {affected.length} затронутых ревью агент всё же дал ответ.</p>
+    </>
+  )
+}
+
+function ToolErrors({ rows, select }) {
   const err = rows.filter((r) => errors(r).length)
   const calls = rows.flatMap(errors)
   const detailed = counts(
@@ -307,7 +351,43 @@ function Summary({ s, open, filter, select }) {
           ],
     ),
   )
-  const failed = rows.filter((r) => result(r).error)
+  const groups = counts(calls.map(t => t.tool))
+  const retryCount = rows.filter(repeated).length
+  return (
+    <section className="tools">
+      <h2>Ошибки вызовов инструментов</h2>
+      <p>Всего ошибок — <b>{calls.length}</b>. Они затронули <b>{err.length}</b> ревью.
+        В <b>{err.filter(r => result(r).verdict).length}</b> из них агент всё же дал ответ.</p>
+      <div className="scroll">
+        <table>
+          <thead><tr><th>Инструмент</th><th>Ошибки</th><th>Ревью</th><th>С ответом</th></tr></thead>
+          <tbody>{[...groups, ["tools", calls.length]].map(([k, v]) => {
+            const items = k === "tools" ? err : err.filter(r => errors(r).some(t => t.tool === k))
+            return <tr key={k} onClick={() => select(k)}>
+              <td><button className="link">{k === "tools" ? "Все инструменты" : label(k)}</button></td>
+              <td>{v}</td><td>{items.length}</td><td>{items.filter(r => result(r).verdict).length}</td>
+            </tr>
+          })}</tbody>
+        </table>
+      </div>
+      <p>Выберите строку, чтобы открыть ревью в журнале. Одно ревью может попасть в несколько строк.</p>
+      {detailed.length > 0 && <div className="rejections">
+        <h2>Почему сервис отклонил вердикт</h2>
+        {detailed.map(([k, v]) => <div key={k}>{code[k] ?? k}<b>{v}</b></div>)}
+        <button className="link" onClick={() => select("repeated")}>
+          Повторная отправка в том же ревью · {retryCount} из {rows.length} <ArrowUpRight size={15} />
+        </button>
+      </div>}
+    </section>
+  )
+}
+
+function Summary({ s, open, filter, select, view, changeView }) {
+  const { stats: m, rows } = s
+  const direction = m.series.scoring === "direction"
+  const detection = direction ? m.positive_alerts : m.detection
+  const decided = rows.filter(r => ["findings", "no_findings"].includes(result(r).verdict?.status))
+  const failed = rows.filter(r => result(r).error)
   const corporateOnly = rows.every((r) => r.started.case.project_skill === null)
   return (
     <>
@@ -360,63 +440,35 @@ function Summary({ s, open, filter, select }) {
         </div>
         <section className="failures">
           <div className="flex">
-            <h2>Технические сбои</h2><span>Цель 0%</span>
+            <h2>Технические сбои
+              <button aria-label="Что считается техническим сбоем?" aria-haspopup="dialog" onClick={() => open("failures")}>
+                <CircleQuestionMark size={18} />
+              </button>
+            </h2>
+            <span>Цель 0%</span>
           </div>
           <button className="failure-total" onClick={() => select("failed")}>
-            <b>{rate(m.failures)}</b> <span>{failed.length} из {rows.length} попыток</span><ChevronRight size={17}/>
+            <b>{rate(m.failures)}</b> <span>{m.failures.numerator} из {m.failures.denominator} проверок</span><ChevronRight size={17}/>
           </button>
           {counts(failed.map(r => result(r).error)).map(([k, v]) => (
             <button className="reason" key={k} onClick={() => select("failure:" + k)}>
-              {code[k] ?? k}<b>{v}</b><ChevronRight size={15}/>
+              {failureInfo(s, k)[0]}<b>{v}</b><ChevronRight size={15}/>
               <i style={{width: 100 * v / failed.length + "%"}}/>
             </button>
           ))}
         </section>
       </div>
-      {direction && <Projects rows={rows} select={select} />}
-      <details className="diagnostics">
-        <summary>Подробности проверки и ошибки инструментов</summary>
-        <div className="issues">
-          {direction && <p>Ответ «нет новых нарушений» для каждого PR совпал бы с эталоном в {clean} из {rows.length} случаев.
-            При этом все новые нарушения остались бы без замечаний. Цель — получить сигнал по каждому такому PR.
-            Пока архитектору стоит проверять все PR. Сравнение с эталоном доступно только в тесте.</p>}
-          <button onClick={() => select("review")}>
-            <span>Сбой или расхождение с эталоном</span><b>{issues.length} из {rows.length}</b><ChevronRight />
-          </button>
-          <button onClick={() => select("repeated")}>
-            <span>Повтор отправки внутри ревью</span>
-            <b>
-              {rows.filter(repeated).length} из {rows.length}
-            </b>
-            <ChevronRight />
-          </button>
-          <button onClick={() => select("tools")}>
-            <span>Ошибки инструментов</span>
-            <b>
-              {calls.length} в {err.length} ревью
-            </b>
-            <ChevronRight />
-          </button>
-          <div className="breakdown">
-            {counts(calls.map((t) => t.tool)).map(([k, v]) => (
-              <button key={k} onClick={() => select(k)}>
-                <span>{label(k)}</span>
-                <div>
-                  <i style={{ width: (100 * v) / calls.length + "%" }} />
-                </div>
-                <b>{v}</b>
-              </button>
-            ))}
-            {!calls.length && <span>Ошибок вызовов не зарегистрировано</span>}
-          </div>
-          {detailed.length > 0 && (
-            <p>Отказы отправки · {detailed.map(([k, v]) => (code[k] ?? k) + " " + v).join(" · ")}</p>
-          )}
-        </div>
-      </details>
-      <Journal {...{ rows, filter, select, open }} />
-      <details>
-        <summary>Отбор, нагрузка и стоимость</summary>
+      <div className="views" role="group" aria-label="Разделы дашборда">
+        <button aria-pressed={view === "journal"} onClick={() => changeView("journal")}>Журнал</button>
+        {direction && <button aria-pressed={view === "projects"} onClick={() => changeView("projects")}>Проекты</button>}
+        <button aria-pressed={view === "tools"} onClick={() => changeView("tools")}>Инструменты</button>
+        <button aria-pressed={view === "usage"} onClick={() => changeView("usage")}>Нагрузка</button>
+      </div>
+      {view === "projects" && <Projects rows={rows} select={select} />}
+      {view === "tools" && <ToolErrors rows={rows} select={select} />}
+      {view === "journal" && <Journal {...{ s, filter, select, open }} />}
+      {view === "usage" && <section className="usage">
+        <h2>Отбор, нагрузка и стоимость</h2>
         <div className="details">
           <p>
             Полное ревью <b>{ratio(m.full_review)}</b> · Пропуск при отборе <b>{ratio(m.missed_at_route)}</b>{" "}
@@ -446,11 +498,12 @@ function Summary({ s, open, filter, select }) {
             {ratio(m.cost_coverage)}. Фактическое списание по подписке неизвестно.
           </p>
         </div>
-      </details>
+      </section>}
     </>
   )
 }
-function Journal({ rows, filter, select, open }) {
+function Journal({ s, filter, select, open }) {
+  const { rows } = s
   const options = {
     all: "Все попытки",
     ...Object.fromEntries(rows.filter(r => r.evaluated?.direction).map(r =>
@@ -462,7 +515,7 @@ function Journal({ rows, filter, select, open }) {
     failed: "Технический сбой",
     ...Object.fromEntries(rows.filter((r) => result(r).error).map((r) => {
       const k = result(r).error
-      return ["failure:" + k, code[k] ?? k]
+      return ["failure:" + k, failureInfo(s, k)[0]]
     })),
     tools: "Ошибки инструментов",
     ...Object.fromEntries(rows.flatMap(errors).map((t) => [t.tool, label(t.tool)])),
@@ -481,9 +534,9 @@ function Journal({ rows, filter, select, open }) {
     <section id="journal">
       <div className="flex">
         <h2>
-          Журнал ревью <span>{shown.length}</span>
+          Ревью <span>{shown.length} из {rows.length}</span>
         </h2>
-        {rows.every(r => r.source) && <span className="journal-help">В каждой записи есть ссылка на исходный PR</span>}
+        {filter !== "all" && <button className="link reset" onClick={() => select("all")}>Сбросить фильтр <X size={14} /></button>}
         <label>
           <ListFilter size={16} />
           <select aria-label="Фильтр попыток" value={filter} onChange={(e) => select(e.target.value)}>
@@ -520,6 +573,7 @@ function Journal({ rows, filter, select, open }) {
                 <td>{verdict[result(r).verdict?.status ?? result(r).outcome] ?? "—"}</td>
                 <td>
                   <b className={"tag " + outcome(r)}>{status(r)}</b>
+                  {result(r).error && <small>{failureInfo(s, result(r).error)[0]}</small>}
                 </td>
                 <td>{sec(result(r).duration_ms)}</td>
                 <td className={errors(r).length ? "bad" : ""}>{r.terminal ? errors(r).length : "—"}</td>
@@ -567,7 +621,24 @@ function timeline(r) {
   return [...spans, ...tools(r)].sort((a, b) => (a.elapsed_ms ?? Infinity) - (b.elapsed_ms ?? Infinity))
 }
 
-function Trace({ r, open }) {
+function FailureTrace({ s, r }) {
+  const x = result(r)
+  const [name, explanation] = failureInfo(s, x.error)
+  const submissions = tools(r).filter(t => t.tool === "result_submit_result")
+  const steps = x.trace?.filter(t => t.status === "step.ended").length
+  return <div className="alert">
+    <b>{name}</b>
+    <p>{x.error === "verdict_missing" && steps
+      ? submissions.length
+        ? "Сервис отклонил ответ. До конца проверки агент не отправил исправленный вердикт."
+        : "Агент ни разу не отправил ответ на проверку."
+      : explanation}</p>
+    {x.trace?.length > 0 && <div>Завершено шагов модели {steps} · Отправок вердикта {submissions.length}</div>}
+    <code>{x.stage} · {x.error}</code>
+  </div>
+}
+
+function Trace({ s, r, open }) {
   const x = result(r),
     events = timeline(r)
   const [only, setOnly] = useState(false)
@@ -602,13 +673,7 @@ function Trace({ r, open }) {
           </a>
         </p>
       )}
-      {x.error && (
-        <p className="alert">
-          {x.stage} · {code[x.error] ?? x.error} · {x.error}
-          {x.trace?.length > 0 && <> · Завершено шагов модели {x.trace.filter(t => t.status === "step.ended").length}
-            {" · "}Отправок вердикта {tools(r).filter(t => t.tool === "result_submit_result").length}</>}
-        </p>
-      )}
+      {x.error && <FailureTrace s={s} r={r} />}
       <div className="stages">
         {Object.entries(x.stages_ms ?? {}).map(([k, v]) => (
           <div key={k}>
@@ -784,6 +849,11 @@ function Trace({ r, open }) {
 }
 function App() {
   const [idx, setIdx] = useState(0),
+    [view, setView] = useState(() => {
+      const name = location.hash.slice(1)
+      if (name === "projects" && series[0].stats.series.scoring === "direction") return name
+      return ["tools", "usage"].includes(name) ? name : "journal"
+    }),
     [filter, setFilter] = useState("all"),
     [modal, setModal] = useState(null)
   const s = series[idx],
@@ -795,15 +865,21 @@ function App() {
     .sort()
     .at(-1)
   useEffect(() => {
-    if (location.hash === "#projects" || location.hash === "#journal") {
-      document.getElementById(location.hash.slice(1))?.scrollIntoView()
+    if (location.hash === "#" + view) {
+      document.querySelector(".views").scrollIntoView()
     }
   }, [])
+  function changeView(name) {
+    setView(name)
+    history.replaceState(null, "", "#" + name)
+  }
   function select(k) {
     setFilter(k)
-    requestAnimationFrame(() => document.getElementById("journal").scrollIntoView({ block: "start" }))
+    changeView("journal")
+    requestAnimationFrame(() => document.querySelector(".views").scrollIntoView())
   }
   function choose(i) {
+    changeView("journal")
     setIdx(i)
     setFilter("all")
   }
@@ -856,7 +932,7 @@ function App() {
           · {m.provisional ? "Предварительная разметка" : "Разметка проверена"}
         </p>}
         {series.length > 1 && <History key={idx} choose={choose} />}
-        <Summary {...{ s, open: setModal, filter, select }} />
+        <Summary {...{ s, open: setModal, filter, select, view, changeView }} />
         <footer>
           {m.series.model} · {m.series.series} ·{" "}
           {m.provisional ? "Предварительная разметка" : "Разметка проверена"} · Последнее событие{" "}
@@ -864,8 +940,8 @@ function App() {
         </footer>
       </main>
       {modal && (
-        <Modal close={() => setModal(null)}>
-          {modal === "guide" ? (
+        <Modal compact={modal === "failures"} close={() => setModal(null)}>
+          {modal === "failures" ? <FailureHelp s={s} /> : modal === "guide" ? (
             <article>
               <h1>Как читать отчёт</h1>
               {m.series.scoring === "direction" ? <>
@@ -875,6 +951,8 @@ function App() {
                 <p>Доля совпадений считается по всем запущенным PR. Сигнал — любое замечание на PR с новым нарушением.
                 Совпадение причины требует отдельной проверки. Ложные тревоги считаем среди PR без нового нарушения,
                 получивших однозначный ответ. Сбои остаются в знаменателе основной метрики.</p>
+                <p>Если всегда отвечать «чисто», совпадений было бы {rows.filter(r => !r.started.case.has_violation).length} из {rows.length}.
+                Тогда все новые нарушения остались бы без замечаний. Пока архитектору стоит проверять каждый PR.</p>
               </> : <>
               <p>
                 Снимок запусков OpenCode Go. Контроль повторяет знакомые синтетические изменения PingTower и
@@ -901,7 +979,7 @@ function App() {
               </p>
               <h2>Пример разбора</h2>
               {m.series.scoring === "direction" ? <p>
-                Нажмите на причину сбоя в блоке «Где нужен разбор». Выберите попытку в журнале.
+                Нажмите на причину сбоя в блоке «Технические сбои». Выберите попытку в журнале.
                 Сравните время, последний шаг модели и отправки результата с лимитами агента.
               </p> : <p>
                 В пилоте e7d506d откройте uk-004. Через 180 с агент прерван без вердикта. Сравните вызовы
@@ -915,6 +993,7 @@ function App() {
             </article>
           ) : (
             <Trace
+              s={s}
               key={key(modal)}
               r={modal}
               open={(r) => {
