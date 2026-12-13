@@ -74,6 +74,7 @@ function TimePlot({ rows, open }) {
 export function Resources({ rows, open, compact = false, wallMs }) {
   const results = rows.map(r => r.terminal?.result ?? {})
   const { time, counts, input, output, recorded, timed, skipped, partial } = usage(results)
+  const streams = results.some(r => r.trace?.some(t => t.status === "step.streamed"))
   const missing = rows.length - recorded - skipped
   return <section className={"resources" + (compact ? " mini" : "")}>
     <div className="resource-title">
@@ -107,7 +108,7 @@ export function Resources({ rows, open, compact = false, wallMs }) {
         </div>)}
       </div>
       {!compact && <TimePlot rows={rows} open={open}/>}
-      <p className="resource-note">Время LLM оцениваем по завершённым шагам SDK за вычетом времени инструментов.
+      <p className="resource-note">{streams ? "Время LLM — от начала запроса до конца потока SDK, включая ожидание ответа." : "Время LLM оцениваем по завершённым шагам SDK."} Пересечение с инструментами ({duration(time.overlap)}) учтено только во времени инструментов.
         Параллельные вызовы внутри ревью учтены один раз. Ожидание между шагами, подготовка и незавершённые интервалы входят в остаток.</p>
     </>}
   </section>

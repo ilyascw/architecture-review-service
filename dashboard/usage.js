@@ -12,13 +12,14 @@ export function timing(result) {
   const total = result.duration_ms
   if (!Number.isFinite(total)) return null
   const steps = [], tools = []
+  const streamed = result.trace?.some(t => t.status === "step.streamed")
   let start
   for (const t of result.trace ?? []) {
     const at = t.elapsed_ms
     if (!Number.isFinite(at)) continue
     if (t.tool === "sdk") {
       if (t.status === "step.started") start = at
-      if (t.status === "step.ended" && start != null) {
+      if (t.status === (streamed ? "step.streamed" : "step.ended") && start != null) {
         steps.push([start, Math.min(total, at)])
         start = undefined
       }
@@ -29,14 +30,14 @@ export function timing(result) {
   }
   const measured = union([...steps, ...tools])
   const tool = union(tools)
-  return { total, model: measured - tool, tool, rest: total - measured, steps: steps.length }
+  return { total, model: measured - tool, tool, overlap: union(steps) + tool - measured, rest: total - measured, steps: steps.length }
 }
 
 export function usage(results) {
   const times = results.map(timing).filter(Boolean)
   const tokens = results.map(r => r.usage?.tokens).filter(Boolean)
   const sum = (items, field) => items.reduce((n, item) => n + item[field], 0)
-  const time = Object.fromEntries(["total","model","tool","rest","steps"].map(k => [k, sum(times, k)]))
+  const time = Object.fromEntries(["total","model","tool","overlap","rest","steps"].map(k => [k, sum(times, k)]))
   const counts = Object.fromEntries(["cacheRead","input","cacheWrite","output","reasoning"].map(k => [k, sum(tokens, k)]))
   const input = counts.input + counts.cacheRead + counts.cacheWrite
   const output = counts.output + counts.reasoning

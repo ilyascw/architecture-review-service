@@ -1,3 +1,4 @@
+import { Reliability } from "./Reliability"
 import React, { useState, useRef, useEffect } from "react"
 import { Resources, ToolChart } from "./Resources"
 import { createRoot } from "react-dom/client"
@@ -17,6 +18,7 @@ import {
 } from "lucide-react"
 
 const series = JSON.parse(document.getElementById("data").textContent)
+const paired = series.length === 2 && series.every(s => s.stats.series.partition === "test" && s.rows.every(r => r.source && r.evaluated))
 const num = (v, d = 1) => (v == null ? "—" : v.toLocaleString("ru", { maximumFractionDigits: d }))
 const rate = (r) => (r.denominator ? num(r.percent) + "%" : "—")
 const ratio = (r) => r.numerator + " / " + r.denominator
@@ -655,6 +657,9 @@ function timeline(r) {
       })
       began = null
     }
+    if (t.status.startsWith("warning.")) spans.push({ ...t, tool: {
+      "warning.time":"Осталась минута", "warning.steps":"Осталось три шага", "warning.delivered":"Сообщение доставлено",
+    }[t.status] })
     if (t.status.startsWith("retry_"))
       spans.push({ ...t, tool: "Повтор SDK", error_code: t.status, status: "error" })
   }
@@ -883,13 +888,13 @@ function Trace({ s, r, open }) {
   )
 }
 function App() {
-  const [idx, setIdx] = useState(0),
+  const [idx, setIdx] = useState(paired && location.hash !== "#before" ? 1 : 0),
     [view, setView] = useState(() => {
       const name = location.hash.slice(1)
       if (name === "projects" && series[0].stats.series.scoring === "direction") return name
       return ["tools", "details"].includes(name) ? name : "journal"
     }),
-    [role, setRole] = useState(["#usage","#engineering"].includes(location.hash) ? location.hash.slice(1) : "product"),
+    [role, setRole] = useState(paired && ["","#compare"].includes(location.hash) ? "compare" : ["#usage","#engineering"].includes(location.hash) ? location.hash.slice(1) : "product"),
     [slice, setSlice] = useState(""),
     [filter, setFilter] = useState("all"),
     [modal, setModal] = useState(null)
@@ -903,7 +908,7 @@ function App() {
     .sort()
     .at(-1)
   useEffect(() => {
-    if (location.hash === "#" + view) {
+    if (role !== "compare" && location.hash === "#" + view) {
       document.querySelector(".views").scrollIntoView()
     }
   }, [])
@@ -926,7 +931,8 @@ function App() {
   }
   function choose(i) {
     setSlice("")
-    changeView("journal")
+    setView("journal")
+    changeRole("product")
     setIdx(i)
     setFilter("all")
   }
@@ -959,7 +965,7 @@ function App() {
             <select value={idx} aria-label="Серия" onChange={(e) => choose(+e.target.value)}>
               {series.map((item, i) => (
                 <option key={i} value={i}>
-                  {cohort(item)} · {item.stats.series.series} ({item.rows.length})
+                  {paired ? (i ? "После · " : "До · ") + item.stats.series.service_sha.slice(0,7) : cohort(item) + " · " + item.stats.series.series + " (" + item.rows.length + ")"}
                 </option>
               ))}
             </select>
@@ -972,17 +978,18 @@ function App() {
             : "Синтетические изменения"}{" "}
           · {m.provisional ? "Предварительная разметка" : "Разметка проверена"}
         </p>}
-        {series.length > 1 && <History key={idx} choose={choose} />}
+        {!paired && series.length > 1 && <History key={idx} choose={choose} />}
         <div className="toolbar">
           <div className="roles" role="group" aria-label="Показатели">
+            {paired && <button aria-pressed={role === "compare"} onClick={() => changeRole("compare")}><Activity size={16}/>До и после</button>}
             <button aria-pressed={role === "product"} onClick={() => changeRole("product")}><ChartNoAxesColumn size={16}/>Продукт</button>
             <button aria-pressed={role === "engineering"} onClick={() => changeRole("engineering")}><Cpu size={16}/>Инженер</button>
             <button aria-pressed={role === "usage"} onClick={() => changeRole("usage")}><Timer size={16}/>Токены и время</button>
           </div>
-          <SlicePicker source={source} slice={slice} change={changeSlice}/>
+          {role !== "compare" && <SlicePicker source={source} slice={slice} change={changeSlice}/>}
         </div>
-        <Summary key={idx + ":" + slice} wallMs={cut ? null : Date.parse(end) - Date.parse(rows[0].started.at)}
-          {...{ s, open: setModal, filter, select, view, changeView, role }} />
+        {role === "compare" ? <Reliability before={series[0]} after={series[1]} open={setModal}/> : <Summary key={idx + ":" + slice} wallMs={cut ? null : Date.parse(end) - Date.parse(rows[0].started.at)}
+          {...{ s, open: setModal, filter, select, view, changeView, role }} />}
         <footer>
           {m.series.model} · {m.series.series} ·{" "}
           {m.provisional ? "Предварительная разметка" : "Разметка проверена"} · Последнее событие{" "}
@@ -995,7 +1002,7 @@ function App() {
             <article>
               <h1>Как читать отчёт</h1>
               {m.series.scoring === "direction" ? <>
-                <p>Каждый PR проверяется один раз. Лимит агента — {m.series.timeout_s - 60} секунд, контейнера — {m.series.timeout_s} секунд. В эталоне introduced_violation означает новое нарушение,
+                <p>Каждый PR проверяется один раз в каждой серии. Лимит агента — {m.series.timeout_s - 60} секунд, контейнера — {m.series.timeout_s} секунд. В эталоне introduced_violation означает новое нарушение,
                 fixed — исправление, preserved — сохранение правила. Для двух последних ожидаем no_findings.</p>
                 <h2>Качество</h2>
                 <p>Доля совпадений считается по всем запущенным PR. Сигнал — любое замечание на PR с новым нарушением.
@@ -1027,8 +1034,7 @@ function App() {
                 Для оценки качества выберите все проверки либо отдельный проект или тип изменения.</p>
               <p>Вход складывается из чтения из кеша, записи в кеш и остальных входных токенов.
                 Выход включает ответ модели и рассуждения. Учитываем только записанные токены.
-                Сумма времени ревью включает одновременно выполнявшиеся проверки. В SDK нет сохранённой
-                границы последнего токена, поэтому время работы модели известно приблизительно.</p>
+                Сумма времени ревью включает одновременно выполнявшиеся проверки. В первой серии время LLM оценено по шагам. Во второй записаны начало запроса и конец потока SDK. Для сравнения версий используйте полное время ревью.</p>
               <h2>Время и ошибки</h2>
               <p>
                 Медиана по успешным полным ревью, без подготовки репозитория. График показывает все попытки.
@@ -1051,7 +1057,7 @@ function App() {
             </article>
           ) : (
             <Trace
-              s={s}
+              s={series.find(item => item.rows.includes(modal))}
               key={key(modal)}
               r={modal}
               open={(r) => {
