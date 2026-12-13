@@ -1,12 +1,22 @@
 # Architecture Review Service
 
+[![v0.1.0 prerelease](https://img.shields.io/badge/v0.1.0-prerelease-a45a18)](https://github.com/ilyascw/architecture-review-service/releases/tag/v0.1.0) [![Build reviewer](https://github.com/ilyascw/architecture-review-service/actions/workflows/ci.yml/badge.svg)](https://github.com/ilyascw/architecture-review-service/actions/workflows/ci.yml) [![GitHub Pages](https://img.shields.io/badge/Pages-63_PR-105747)](https://ilyascw.github.io/architecture-review-service/)
+
 **Агент проверяет pull request на соответствие корпоративным правилам до того, как код уйдёт на согласование.**
 
 В большой компании за годы накапливаются требования к коду и инфраструктуре. Часть лежит в общих политиках, часть — в решениях отдельных команд. Стоит пропустить одно правило и узнать о нём на согласовании, как приходится переделывать код и снова ждать ревью.
 
 Мы хотим сократить этот цикл в AI SDLC. Как только разработчик открывает PR, GitHub Actions запускает проверку по правилам компании и проекта. Замечание с указанием строки, нарушенного правила и сценария сбоя можно сразу вернуть агенту, который написал код. Решение о слиянии остаётся за человеком.
 
-[Демо за 44 секунды](https://raw.githubusercontent.com/ilyascw/architecture-review-service/main/assets/demo/architecture-review.mp4) · [Запустить локально](docs/service.md#запуск-локально) · [Подключить GitHub Actions](docs/integration.md) · [Дашборд](https://ilyascw.github.io/architecture-review-service/dashboard.html)
+[Демо за 44 секунды](https://raw.githubusercontent.com/ilyascw/architecture-review-service/main/assets/demo/architecture-review.mp4) · [Запустить локально](docs/service.md#запуск-локально) · [Развернуть у себя](docs/self-host.md) · [Дашборд](https://ilyascw.github.io/architecture-review-service/dashboard.html)
+
+## Как подключить свой репозиторий
+
+В v0.1.0 один экземпляр сервиса проверяет один публичный репозиторий GitHub.com. Для пилота нужны Kubernetes с узлами Linux/amd64, HTTPS, PostgreSQL и ключ OpenCode Go. Фрагменты кода уходят провайдеру модели.
+
+1. [Разверните API и worker](docs/self-host.md). В инструкции есть схема базы, права, настройка TLS и таблица секретов.
+2. Добавьте в Actions своего проекта секрет `REVIEW_HOST` и [workflow](examples/architecture-review.yml). Ключ модели и пароли базы остаются в кластере.
+3. Откройте PR из ветки проекта. В Actions → Summary появится вердикт. [Проверка установки и разбор сбоев](docs/self-host.md#7-проверьте-полный-путь).
 
 ## Как перевод остался без записи в журнале
 

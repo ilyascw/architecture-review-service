@@ -1,6 +1,6 @@
 # GitHub Actions
 
-Каждое ревью выполняется в отдельном Kubernetes Job. Сервис развёрнут в k3s через защищённый deploy-job GitLab.
+Каждое ревью выполняется в отдельном Kubernetes Job. [Инструкция для своего кластера](self-host.md) включает готовый workflow и проверку подключения.
 
 [`ci.yml`](../.github/workflows/ci.yml) проверяет TypeScript и запускает тесты в Docker. После push в `main` публикует образ `linux/amd64` в GHCR с тегом коммита и выводит digest в Summary.
 

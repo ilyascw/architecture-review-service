@@ -1,0 +1,21 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: archreview-api
+  namespace: archreview-system
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [review.example.org]
+      secretName: archreview-tls
+  rules:
+    - host: review.example.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: archreview-api
+                port:
+                  number: 8080

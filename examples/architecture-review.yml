@@ -1,0 +1,15 @@
+name: Architecture review
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions: {}
+
+jobs:
+  review:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && !github.event.pull_request.draft
+    permissions:
+      id-token: write
+    uses: ilyascw/architecture-review-service/.github/workflows/review.yml@fafa4c831bbfb975c4d1e9a7cadc82ff4cd11d54
+    secrets:
+      REVIEW_HOST: ${{ secrets.REVIEW_HOST }}
