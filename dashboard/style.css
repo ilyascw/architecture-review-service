@@ -100,7 +100,6 @@ h2 span {
 }
 span,
 p,
-footer,
 .note,
 .eyebrow {
   color: var(--muted);
@@ -140,7 +139,7 @@ main > details { padding:16px 0; border-block:1px solid var(--border) }
 .kpis strong {display:block;font-size:42px;font-weight:600;letter-spacing:-1.6px;line-height:1.35}
 .kpis > div:first-child strong {color:var(--blue)}
 .kpis span {font-size:15px;font-weight:550;color:inherit}
-.kpis small, .plot-info, footer {color:var(--muted);font-size:13px}
+.kpis small, .plot-info {color:var(--muted);font-size:13px}
 .agreement {background:#e5f1eb;padding:12px 18px;border-left:3px solid #18816e}
 .agreement p,.agreement span {font-size:14px;color:#24483c;margin:0}
 .agreement span {margin-left:16px}
@@ -280,10 +279,6 @@ main > details + details {border-top:none}
 summary {
   cursor: pointer;
   font-weight: 550;
-}
-footer {
-  padding-top: 20px;
-  text-align: center;
 }
 dialog {
   position: fixed;

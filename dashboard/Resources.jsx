@@ -79,7 +79,7 @@ export function Resources({ rows, open, compact = false, wallMs }) {
   return <section className={"resources" + (compact ? " mini" : "")}>
     <div className="resource-title">
       <h2>Токены {recorded > 0 && <b>{num(input + output)}</b>}</h2>
-      {!compact && <span>Данные по {recorded} из {rows.length} проверок</span>}
+      {!compact && <span>Модель · <strong>{rows[0].started.config.model}</strong> · Данные по {recorded} из {rows.length} проверок</span>}
     </div>
     {recorded > 0 && <div className="rings">
       <Ring title="Вход" total={input} counts={counts} caption="из кеша"

@@ -990,11 +990,6 @@ function App() {
         </div>
         {role === "compare" ? <Reliability before={series[0]} after={series[1]} open={setModal}/> : <Summary key={idx + ":" + slice} wallMs={cut ? null : Date.parse(end) - Date.parse(rows[0].started.at)}
           {...{ s, open: setModal, filter, select, view, changeView, role }} />}
-        <footer>
-          {m.series.model} · {m.series.series} ·{" "}
-          {m.provisional ? "Предварительная разметка" : "Разметка проверена"} · Последнее событие{" "}
-          {time(end, true)} МСК
-        </footer>
       </main>
       {modal && (
         <Modal compact={modal === "failures"} close={() => setModal(null)}>
