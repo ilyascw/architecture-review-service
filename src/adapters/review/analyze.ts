@@ -2,46 +2,40 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { PullRequestRevision } from "../../application/run-review"
-import { selectReview } from "../../application/review-route"
-import type { ReviewAnalysis, ReviewDetails, ReviewRequest, TraceEvent } from "../../contracts"
+import { review, type Ports } from "../../application/review"
+import { reviewInputSchema, type ReviewInput, type ReviewRequest } from "../../contracts"
 import { checkArchitecture } from "./aact"
 import { GitSource, SourceError } from "./git-source"
-import { AgentError, review } from "./opencode"
+import { investigate } from "./opencode"
+
+export async function reviewSource(git: GitSource, input: ReviewInput, agent?: Ports["investigate"]) {
+  const directory = await mkdtemp(join(tmpdir(), "archreview-check-"))
+  try {
+    return await review(input, {
+      diff: r => git.diff(r), changedPaths: r => git.changedPaths(r),
+      readFile: (sha, path) => git.readFile(sha, path),
+      corporate: () => Bun.file(join(import.meta.dir, "corporate/SKILL.md")).text(),
+      check: () => checkArchitecture(git, input.head_sha, directory),
+      investigate: agent ?? (context => investigate(git, context)),
+    })
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+}
 
 export async function analyzePullRequest(
-  request: ReviewRequest,
-  revision: PullRequestRevision,
-  loadSource = GitSource.fetch,
-): Promise<ReviewAnalysis> {
+  request: ReviewRequest, revision: PullRequestRevision, loadSource = GitSource.fetch, agent?: Ports["investigate"],
+) {
   const directory = await mkdtemp(join(tmpdir(), "archreview-source-"))
   try {
     const git = await loadSource(directory, request)
-    const diff = await git.diff(request)
-    const route = selectReview(await git.changedPaths(request), diff, revision.labels)
-    const trace: TraceEvent[] = [{ tool: "route", status: route.status }]
-    if (route.status === "not_selected") {
-      return {
-        route, aact: [], trace, coverage: { agent: "not_selected", aact: "not_run" },
-        verdict: { status: "no_findings", findings: [], question: null },
-      }
-    }
-    const aact = await checkArchitecture(git, request.head_sha, directory)
-    const details: ReviewDetails = {
-      route, aact,
-      coverage: {
-        agent: "github_pr_diff_and_pinned_sources",
-        aact: aact.some(({ status }) => status === "error") ? "error"
-          : aact.every(({ status }) => status === "not_covered") ? "not_covered" : "checked",
-      },
-    }
-    trace.push(...aact.map((check) => ({ tool: `aact:${check.source}`, status: check.status })))
-    try {
-      const result = await review(git, request, { diff, aact })
-      return { ...details, ...result, trace: [...trace, ...result.trace] }
-    } catch (error) {
-      if (error instanceof AgentError) return { ...details, error: error.code, trace: [...trace, ...error.trace] }
-      throw error
-    }
+    const input = reviewInputSchema.parse({ base_sha: request.base_sha, head_sha: request.head_sha,
+      labels: revision.labels, description: revision.description ?? "" })
+    const result = await reviewSource(git, input, agent)
+    // Legacy HTTP clients expect a verdict on every successful response.
+    if (result.outcome === "skipped") return { ...result,
+      verdict: { status: "no_findings" as const, findings: [], question: null } }
+    return result
   } catch (error) {
     if (error instanceof SourceError) return { error: "invalid_source_revision_or_diff" }
     throw error

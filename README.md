@@ -68,8 +68,10 @@ docker build -t archreview:local .
 
 ```bash
 REVIEW_MODEL=opencode-go/deepseek-v4.1-flash \
-  bun run review:local /path/to/repo owner/repo BASE_SHA HEAD_SHA
+  bun run review:local /path/to/repo < request.json
 ```
+
+В request.json передайте base_sha и head_sha (полные SHA), labels (массив строк) и description (заголовок и описание). CLI выводит один JSON версии 2. Поле outcome различает skipped, reviewed и failed. Для совместимости GitHub по-прежнему получает no_findings при route.status=not_selected. Один процесс обслуживает одно ревью из-за окружения SDK.
 
 Полный сервис запускается через `bun run api` в API-поде и `bun run worker` в Job. Для него нужны Kubernetes API, PostgreSQL, GitHub и OpenCode.
 
@@ -97,6 +99,8 @@ API читает результаты под `archreview_api`. Worker встав
 - Настройки API через ConfigMap: `REVIEW_WORKER_IMAGE`, `REVIEW_MODEL_SECRET`, `REVIEW_OIDC_AUDIENCE`, `REVIEW_GITHUB_REPOSITORY`, `REVIEW_GITHUB_REPOSITORY_ID`, `REVIEW_GITHUB_WORKFLOW_REF`. Secret с ключом `OPENCODE_API_KEY` доступен worker.
 
 ## Настройка агента
+
+[Корпоративные правила](src/adapters/review/corporate/SKILL.md) поставляются с сервисом. Проект может добавить в base файл `.agents/skills/architecture/SKILL.md`. Каждый пункт имеет вид `- TEAM-TX [transaction] Только Unit of Work завершает транзакцию. См. docs/adr/007.md.` Допустимые классы перечислены в [схеме](src/application/policy.ts), префикс CORP- зарезервирован. Сервис читает только строки правил как данные. В трассировке остаются хеши файлов и выбранные ID. Проверка MCP требует все правила выбранных классов. Смысловой конфликт и область исключения проверяет модель. Корпоративные цитаты сверяются по виртуальному пути @corporate/SKILL.md.
 
 - [opencode.json](src/adapters/review/.opencode/opencode.json) задаёт агентный профиль, лимит шагов, разрешения и локальный stdio MCP для `submit_result`.
 - [reviewer.md](src/adapters/review/.opencode/reviewer.md) задаёт системный промпт. [Skill `architecture-evidence`](src/adapters/review/.opencode/skills/architecture-evidence/SKILL.md) описывает процедуру ревью.

@@ -1,22 +1,29 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { writeFile } from "node:fs/promises"
-import { reviewRequestSchema, verdictPayloadSchema, verdictSchema } from "../../contracts"
+import { revisionsSchema, verdictPayloadSchema, verdictSchema } from "../../contracts"
 import { requiredEnv } from "../../config"
 import { GitSource, SourceError } from "./git-source"
 
-const request = reviewRequestSchema.parse(JSON.parse(requiredEnv("REVIEW_REQUEST")))
+import { corporatePath, policies, PolicyError, projectPath, selection, validateSelection } from "../../application/policy"
+import { join } from "node:path"
+
+const request = revisionsSchema.parse(JSON.parse(requiredEnv("REVIEW_REQUEST")))
 const source = new GitSource(requiredEnv("REVIEW_GIT_DIR"))
+const corporate = await Bun.file(join(import.meta.dir, "corporate/SKILL.md")).text()
+const policy = policies(corporate, await source.readFile(request.base_sha, projectPath))
 const resultPath = requiredEnv("REVIEW_RESULT")
 const server = new McpServer({ name: "architecture-review-result", version: "1.0.0" })
 const policyPath = /(?:\.(?:md|mdx|rst|adoc|txt|dsl|ya?ml|json|toml|proto|graphql|gql|rego)|(?:^|\/)aact\.config\.ts)$/i
 
 server.registerTool("submit_result", {
   description: "Submit the final review exactly once, with exact citations from base and head.",
-  inputSchema: verdictPayloadSchema,
+  inputSchema: verdictPayloadSchema.extend({ selection }),
 }, async (input) => {
   try {
-    const verdict = verdictSchema.parse(input)
+    const { selection: selected, ...payload } = input
+    validateSelection(policy, selected)
+    const verdict = verdictSchema.parse(payload)
     for (const finding of verdict.findings) {
       if (!policyPath.test(finding.policy.path)) {
         throw new SourceError(
@@ -24,13 +31,20 @@ server.registerTool("submit_result", {
           "If no policy source is available, submit needs_context with a specific question.",
         )
       }
-      await source.confirm(request.base_sha, finding.policy)
+      if (finding.policy.path === corporatePath) {
+        const rule = policy.corporate.rules.find(r => r.line === finding.policy.line)
+        if (!rule || !selected.rules.includes(rule.id) || !rule.text.includes(finding.policy.quote))
+          throw new SourceError("Invalid corporate policy citation")
+      } else await source.confirm(request.base_sha, finding.policy)
       await source.confirm(request.head_sha, finding.change)
     }
-    await writeFile(resultPath, JSON.stringify(verdict), { flag: "wx", mode: 0o600 })
+    await writeFile(resultPath, JSON.stringify({ verdict, selection: selected }), { flag: "wx", mode: 0o600 })
     return { content: [{ type: "text", text: "Review result accepted. End the review." }] }
   } catch (error) {
-    const message = error instanceof SourceError ? error.message : "Invalid or already submitted verdict."
+    const code = error instanceof PolicyError ? "selection" : error instanceof SourceError ? "citation" : "verdict"
+    await writeFile(resultPath + ".errors", code + "\n", { flag: "a", mode: 0o600 })
+    const message = error instanceof SourceError ? error.message : error instanceof PolicyError
+      ? "Include exactly all rule IDs for the selected classes from both catalogs." : "Invalid or already submitted verdict."
     return { isError: true, content: [{ type: "text", text: message }] }
   }
 })

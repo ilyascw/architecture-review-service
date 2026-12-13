@@ -2,7 +2,7 @@ import { execFile } from "node:child_process"
 import { mkdir, writeFile } from "node:fs/promises"
 import { dirname, join, resolve } from "node:path"
 import { promisify } from "node:util"
-import type { Citation, ReviewRequest } from "../../contracts"
+import type { Citation, ReviewRequest, Revisions } from "../../contracts"
 
 const exec = promisify(execFile)
 const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
@@ -53,14 +53,14 @@ export class GitSource {
     return source
   }
 
-  async diff(request: ReviewRequest): Promise<string> {
+  async diff(request: Revisions): Promise<string> {
     const base = (await this.git(["merge-base", request.base_sha, request.head_sha])).toString().trim()
     return (await this.git([
       "diff", "--no-ext-diff", "--no-textconv", "--no-renames", base, request.head_sha, "--",
     ], maxBlob)).toString("utf8")
   }
 
-  async changedPaths(request: ReviewRequest): Promise<string[]> {
+  async changedPaths(request: Revisions): Promise<string[]> {
     const base = (await this.git(["merge-base", request.base_sha, request.head_sha])).toString().trim()
     const names = await this.git(["diff", "--name-only", "--no-renames", "-z", base, request.head_sha, "--"], maxBlob)
     return text.decode(names).split("\0").filter(Boolean)

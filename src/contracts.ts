@@ -3,6 +3,14 @@ import { z } from "zod"
 const sha = z.string().regex(/^[0-9a-f]{40}$/)
 const brief = z.string().trim().min(1).max(1000)
 export const runIdSchema = z.string().regex(/^review-[0-9a-f]{48}$/)
+export const revisionsSchema = z.strictObject({ base_sha: sha, head_sha: sha })
+  .refine(r => r.base_sha !== r.head_sha)
+export const reviewInputSchema = z.strictObject({
+  ...revisionsSchema.shape, labels: z.array(z.string().max(256)).max(100),
+  description: z.string().max(70000),
+}).refine(r => r.base_sha !== r.head_sha)
+export type ReviewInput = z.infer<typeof reviewInputSchema>
+export type Revisions = z.infer<typeof revisionsSchema>
 export const reviewRequestSchema = z.strictObject({
   repository: z.string().max(140).regex(/^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9_.-]+$/),
   pull_number: z.number().int().min(1).max(2_147_483_647),

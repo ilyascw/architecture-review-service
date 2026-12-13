@@ -1,15 +1,24 @@
-import { reviewRequestSchema } from "./contracts"
+import { reviewInputSchema } from "./contracts"
 import { GitSource } from "./adapters/review/git-source"
-import { analyzePullRequest } from "./adapters/review/analyze"
+import { reviewSource } from "./adapters/review/analyze"
+import type { Ports } from "./application/review"
 
-const [path, repository, base_sha, head_sha] = process.argv.slice(2)
-const request = reviewRequestSchema.safeParse({ repository, pull_number: 1, base_sha, head_sha })
-if (!path || !request.success) {
-  console.error("Usage: bun run review:local <git-dir> <owner/repo> <base-sha> <head-sha>")
-  process.exit(2)
+export function localReview(path: string, payload: unknown, agent?: Ports["investigate"]) {
+  return reviewSource(new GitSource(path), reviewInputSchema.parse(payload), agent)
 }
-const analysis = await analyzePullRequest(request.data, {
-  repository: request.data.repository, base: request.data.base_sha, head: request.data.head_sha, labels: [],
-}, async () => new GitSource(path))
-console.log(JSON.stringify(analysis, null, 2))
-if ("error" in analysis) process.exitCode = 1
+
+if (import.meta.main) {
+  const [path] = process.argv.slice(2)
+  if (!path || process.argv.length !== 3) {
+    console.error("Usage: bun run review:local <git-dir> < request.json")
+    process.exit(2)
+  }
+  try {
+    const analysis = await localReview(path, JSON.parse(await Bun.stdin.text()))
+    console.log(JSON.stringify(analysis))
+    if (analysis.outcome === "failed") process.exitCode = 1
+  } catch {
+    console.error("Invalid review input or local workspace unavailable")
+    process.exitCode = 2
+  }
+}

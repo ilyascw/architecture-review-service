@@ -1,6 +1,6 @@
 import type { ReviewAnalysis, ReviewRequest, ReviewResult } from "../contracts"
 
-export type PullRequestRevision = { repository: string; base: string; head: string; labels: string[] }
+export type PullRequestRevision = { repository: string; base: string; head: string; labels: string[]; description?: string }
 
 interface ReviewWorkerPorts {
   loadRevision(request: ReviewRequest): Promise<PullRequestRevision | null>
