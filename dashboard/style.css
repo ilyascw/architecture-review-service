@@ -599,3 +599,7 @@ article p {
 .recovered {
   color: var(--green);
 }
+
+main > details > p {
+  margin-top: 12px;
+}

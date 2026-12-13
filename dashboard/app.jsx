@@ -80,6 +80,61 @@ const status = (r) =>
           : "Проверить"
 const title = (s) => names[s.rows[0].started.case.repository] ?? s.rows[0].started.case.repository
 const version = (s) => s.stats.series.service_sha.slice(0, 7)
+const repeated = (r) => tools(r).filter((t) => t.tool === "result_submit_result").length > 1
+const hasGrades = (s) => s.rows.some((r) => r.started.attempt === 1 && r.evaluated)
+
+function History({ choose }) {
+  const failed = series.reduce((n, s) => n + s.stats.failures.numerator, 0)
+  return (
+    <details>
+      <summary>
+        Все серии · {series.length} · <span className={failed ? "bad" : ""}>Технические сбои · {failed}</span>
+      </summary>
+      <p>Выберите строку для разбора. Состав кейсов различается, пилоты частично повторяют основные серии.</p>
+      <div className="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Серия</th>
+              <th>Старт, МСК</th>
+              <th>Верно с первого запуска</th>
+              <th>Медиана ревью</th>
+              <th>Повтор отправки¹</th>
+              <th>Сбои / завершено</th>
+            </tr>
+          </thead>
+          <tbody>
+            {series.map((s, i) => {
+              const m = s.stats
+              return (
+                <tr key={m.series.series} onClick={() => choose(i)}>
+                  <td>
+                    <button className="link">{m.series.series}</button>
+                  </td>
+                  <td>{time(s.rows[0].started.at, true)}</td>
+                  <td>{hasGrades(s) ? ratio(m.first_correct) : "—"}</td>
+                  <td>{m.median_seconds.total == null ? "—" : num(m.median_seconds.total) + " с"}</td>
+                  <td>
+                    {s.rows.filter(repeated).length} / {s.rows.length}
+                  </td>
+                  <td>
+                    <b className={m.failures.numerator ? "bad" : ""}>
+                      {ratio(m.failures)} · {rate(m.failures)}
+                    </b>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p>
+        ¹ Попытки с несколькими отправками вердикта / все попытки. Повтор внутри ревью не создаёт новый
+        запуск.
+      </p>
+    </details>
+  )
+}
 function download(rows) {
   const data =
     rows
@@ -183,14 +238,24 @@ function Summary({ s, open, filter, select }) {
     <>
       <div className="kpis">
         {[
-          [CircleCheck, "Верно с первого раза", rate(m.first_correct), ratio(m.first_correct) + " кейсов"],
-          [ScanSearch, "Нашли нарушение", rate(m.detection), ratio(m.detection) + " с нарушением"],
+          [
+            CircleCheck,
+            "Верно с первого запуска",
+            hasGrades(s) ? rate(m.first_correct) : "—",
+            hasGrades(s) ? ratio(m.first_correct) + " кейсов" : "Нет оценок",
+          ],
+          [
+            ScanSearch,
+            "Нашли нарушение",
+            hasGrades(s) ? rate(m.detection) : "—",
+            hasGrades(s) ? ratio(m.detection) + " · цель 100%" : "Нет оценок",
+          ],
           [CircleAlert, "Ложные тревоги", rate(m.false_alarm), ratio(m.false_alarm) + " чистых с решением"],
           [
             Clock3,
             "Медиана ревью",
             m.median_seconds.total == null ? "—" : num(m.median_seconds.total) + " с",
-            "Только полные ревью",
+            "Успешные полные ревью",
           ],
         ].map(([Icon, k, v, d]) => (
           <section key={k}>
@@ -208,7 +273,7 @@ function Summary({ s, open, filter, select }) {
         <section className="issues">
           <h2>Где нужен разбор</h2>
           <button onClick={() => select("review")}>
-            <span>Попытки без верного ответа</span>
+            <span>Без подтверждения верности</span>
             <b>
               {issues.length} из {rows.length}
             </b>
@@ -217,7 +282,7 @@ function Summary({ s, open, filter, select }) {
           <button onClick={() => select("failed")}>
             <span>Технические сбои · цель 0</span>
             <b>
-              {m.failures.numerator} · {rate(m.failures)}
+              {ratio(m.failures)} · {rate(m.failures)}
             </b>
             <ChevronRight />
           </button>
@@ -227,6 +292,13 @@ function Summary({ s, open, filter, select }) {
               <ArrowUpRight />
             </button>
           )}
+          <button onClick={() => select("repeated")}>
+            <span>Повтор отправки внутри ревью</span>
+            <b>
+              {rows.filter(repeated).length} из {rows.length}
+            </b>
+            <ChevronRight />
+          </button>
           <button onClick={() => select("tools")}>
             <span>Ошибки инструментов</span>
             <b>
@@ -290,7 +362,8 @@ function Summary({ s, open, filter, select }) {
 function Journal({ rows, filter, select, open }) {
   const options = {
     all: "Все попытки",
-    review: "Без верного ответа",
+    review: "Без подтверждения верности",
+    repeated: "Повтор отправки",
     failed: "Технический сбой",
     tools: "Ошибки инструментов",
     ...Object.fromEntries(rows.flatMap(errors).map((t) => [t.tool, label(t.tool)])),
@@ -298,11 +371,13 @@ function Journal({ rows, filter, select, open }) {
   const shown = rows.filter(
     (r) =>
       filter === "all" ||
-      (filter === "review"
-        ? problem(r)
-        : filter === "failed"
-          ? result(r).error
-          : errors(r).some((t) => filter === "tools" || t.tool === filter)),
+      (filter === "repeated"
+        ? repeated(r)
+        : filter === "review"
+          ? problem(r)
+          : filter === "failed"
+            ? result(r).error
+            : errors(r).some((t) => filter === "tools" || t.tool === filter)),
   )
   return (
     <section id="journal">
@@ -615,6 +690,10 @@ function App() {
     setFilter(k)
     document.getElementById("journal").scrollIntoView({ block: "nearest" })
   }
+  function choose(i) {
+    setIdx(i)
+    setFilter("all")
+  }
   return (
     <>
       <nav>
@@ -643,14 +722,7 @@ function App() {
           </div>
           <label>
             <Activity size={17} />
-            <select
-              value={idx}
-              aria-label="Серия"
-              onChange={(e) => {
-                setIdx(+e.target.value)
-                setFilter("all")
-              }}
-            >
+            <select value={idx} aria-label="Серия" onChange={(e) => choose(+e.target.value)}>
               {series.map((item, i) => (
                 <option key={i} value={i}>
                   {title(item)} · {item.stats.series.series.startsWith("pilot") ? "пилот" : "серия"} ·{" "}
@@ -660,6 +732,8 @@ function App() {
             </select>
           </label>
         </div>
+        <p>Синтетические изменения · {m.provisional ? "Предварительная разметка" : "Разметка проверена"}</p>
+        {series.length > 1 && <History key={idx} choose={choose} />}
         <Summary {...{ s, open: setModal, filter, select }} />
         <footer>
           {m.series.model} · {m.series.series} ·{" "}
