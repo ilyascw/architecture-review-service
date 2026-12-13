@@ -11,7 +11,7 @@ permissions: {}
 jobs:
   review:
     runs-on: ubuntu-24.04
-    timeout-minutes: 9
+    timeout-minutes: 12
     permissions:
       id-token: write
     env:
@@ -54,7 +54,7 @@ jobs:
           run_id=$(jq -er '.run_id | select(type == "string" and test("^review-[0-9a-f]{48}$"))' <<< "$created")
           echo "Review run $run_id"
 
-          for ((attempt = 0; attempt < 42; attempt++)); do
+          for ((attempt = 0; attempt < 60; attempt++)); do
             if ((attempt > 0 && attempt % 12 == 0)); then
               refresh_token
             fi

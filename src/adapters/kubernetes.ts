@@ -84,7 +84,7 @@ export class Jobs implements ReviewJobs {
       kind: "Job",
       metadata: { name, annotations: { "archreview/repository": repository } },
       spec: {
-        backoffLimit: 0, activeDeadlineSeconds: 360, ttlSecondsAfterFinished: 86400,
+        backoffLimit: 0, activeDeadlineSeconds: 540, ttlSecondsAfterFinished: 86400,
         template: { spec: {
           automountServiceAccountToken: false,
           restartPolicy: "Never",

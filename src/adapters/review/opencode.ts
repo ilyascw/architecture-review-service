@@ -56,7 +56,7 @@ export async function investigate(source: GitSource, context: AgentContext): Pro
   const progress: TraceEvent[] = []
   const epoch = Date.now()
   const start = performance.now()
-  const signal = AbortSignal.timeout(180000)
+  const signal = AbortSignal.timeout(360_000)
   try {
     await cp(join(import.meta.dir, ".opencode"), config, { recursive: true })
     await source.materialize(request.head_sha, work)
