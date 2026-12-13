@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="ru" xml:lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Архитектурное ревью PR · Метрики</title>
+  <style>
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      border: none;
+      border-top: 1px solid #1a1a1a;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+  <style>
+  *{box-sizing:border-box}body{margin:0 auto;max-width:940px;padding:0 30px 60px;color:#1a2942;font:17px/1.56 system-ui,sans-serif;background:white}h1,h2{line-height:1.13;letter-spacing:-.03em}h1{font-size:clamp(32px,5vw,52px);margin:.35em 0}h2{font-size:28px;margin:1.6em 0 .6em}.top,.numbers{display:flex;align-items:center;justify-content:space-between}.top{padding:20px 0;border-bottom:1px solid #dae2f0;font-size:18px}.top+p{font-size:14px;color:#516380;margin-top:36px}.top a{padding:9px 15px;border-radius:8px;background:#244cc1;color:white;text-decoration:none;font-size:15px}a{color:#244cc1}.numbers{background:#eef4ff;padding:22px 28px;border-radius:12px;font-size:15px;gap:18px}.numbers b{display:block;color:#2145ad;font-size:32px}.numbers div:nth-child(2) b{color:#a73c10}table{border-collapse:collapse;width:100%;font-size:16px;text-align:left}td,th{border-bottom:1px solid #dae2f0;padding:12px;vertical-align:top}th{background:#f1f5fb}td:first-child{font-weight:550}td,th,li,p{overflow-wrap:anywhere}li{margin:12px 0}code{font-size:.91em;color:#274991}ol{padding-left:24px}@media(max-width:650px){body{padding:0 15px 36px;font-size:16px}.numbers{display:grid;padding:14px;gap:9px}.numbers b{display:inline-block;width:95px;font-size:23px}table{font-size:14px}td,th{padding:8px 4px}h2{font-size:23px}.top a{font-size:14px}}
+  </style>
+</head>
+<body>
+<div class="top"><b>ArchReview</b> <a href="dashboard.html">Открыть дашборд</a></div>
+
+<p>ИТМО · Автоматизация бизнес-процессов · ДЗ №3</p>
+<h1 id="архитектурное-ревью-pr">Архитектурное ревью PR</h1>
+<p><strong>Можно ли передать агенту первичную проверку
+изменений?</strong> В 34 из 63 запросов на изменение кода агент
+правильно определил, появилось ли новое нарушение. В 26 случаях ответа
+не было. Пока архитектору стоит использовать замечания как подсказки и
+проверять каждый PR перед слиянием.</p>
+<div class="numbers"><div><b>54,0%</b>верных с первого раза</div><div><b>41,3%</b>технических отказов</div><div><b>134 с</b>медиана успешного ревью</div></div>
+
+<h2 id="за-счёт-чего-теряем-качество">За счёт чего теряем качество</h2>
+<p>Из 37 полученных ответов верны по направлению 34 (91,9%). Если
+исключить сбои, оценка скрывает почти половину работы, которую придётся
+выполнить человеку. Поэтому главный показатель учитывает все 63 PR.</p>
+<table>
+<thead>
+<tr>
+<th>Эталон</th>
+<th style="text-align: right;">Есть замечания</th>
+<th style="text-align: right;">Чисто</th>
+<th style="text-align: right;">Нет ответа</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Новое нарушение</td>
+<td style="text-align: right;">13</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">2</td>
+</tr>
+<tr>
+<td>Правило сохранено</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">14</td>
+<td style="text-align: right;">19</td>
+</tr>
+<tr>
+<td>Нарушение исправлено</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">5</td>
+</tr>
+<tr>
+<td><strong>Итого</strong></td>
+<td style="text-align: right;"><strong>16</strong></td>
+<td style="text-align: right;"><strong>21</strong></td>
+<td style="text-align: right;"><strong>26</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Если всегда отвечать «чисто», результат составит 48/63 (76,2%), но
+все 15 новых нарушений останутся без сигнала. Поэтому вместе с общей
+долей совпадений отслеживаем сигналы на нарушениях и ложные тревоги.</p>
+<p><strong>Граница оценки.</strong> У 14 из 15 положительных примеров
+нет точной эталонной привязки к файлу. Вручную сверили объяснения с
+нормами проектов. У 10 из 13 срабатываний причина согласуется с
+эталоном. Ещё в двух PR Backstage и одном rust-analyzer агент указал на
+другую проблему. Эта экспертная интерпретация не входит в автоматический
+расчёт.</p>
+<h2 id="где-нужен-архитектор">Где нужен архитектор</h2>
+<table>
+<thead>
+<tr>
+<th>Причина</th>
+<th style="text-align: right;">PR</th>
+<th>Что делать</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Нет вердикта после 24 шагов</td>
+<td style="text-align: right;">12</td>
+<td>Передать на ручное ревью. На отладочной выборке проверить резерв
+шагов на формирование ответа.</td>
+</tr>
+<tr>
+<td>Истекли 360 секунд агента</td>
+<td style="text-align: right;">10</td>
+<td>Проверить длительные шаги и повторные чтения в журнале.</td>
+</tr>
+<tr>
+<td>Diff больше 256 КиБ</td>
+<td style="text-align: right;">4</td>
+<td>Попросить автора выделить независимые изменения или проверить PR
+вручную.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Пример разбора.</strong> В <a
+href="dashboard.html">дашборде</a> нажмите «Нет вердикта» и откройте
+GH-grafana-grafana-116092. За 287,42 секунды агент завершил 24 шага
+модели и ни разу не отправил результат. До лимита времени оставалось
+больше минуты. Увеличение таймаута само по себе этот случай не решит. По
+эталону в PR появилось нарушение, поэтому его нужно передать
+архитектору.</p>
+<h2 id="как-считать-и-читать-показатели">Как считать и читать
+показатели</h2>
+<p>Все доли в таблице рассчитаны для одной серии. Цель пилота — получить
+решение для каждого PR, заметить все новые нарушения и свести ложные
+тревоги и сбои к нулю. Порог по времени стоит установить после замера
+ручного процесса.</p>
+<table>
+<thead>
+<tr>
+<th>Показатель</th>
+<th>Расчёт</th>
+<th>Значение для процесса</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Верное направление с первого раза</td>
+<td>34/63 = <strong>54,0%</strong></td>
+<td>Доля всех PR с верным ответом о наличии нового нарушения. Чем выше,
+тем меньше работы по разбору отказов и ошибок.</td>
+</tr>
+<tr>
+<td>Покрытие решениями</td>
+<td>37/63 = <strong>58,7%</strong></td>
+<td>Доля PR с однозначным вердиктом. Падение увеличивает очередь ручных
+проверок.</td>
+</tr>
+<tr>
+<td>Сигнал на нарушениях</td>
+<td>13/15 = <strong>86,7%</strong></td>
+<td>Доля PR с новым нарушением, получивших хотя бы одно замечание. Рост
+снижает риск пропуска.</td>
+</tr>
+<tr>
+<td>Ложные тревоги</td>
+<td>3/24 = <strong>12,5%</strong></td>
+<td>Замечания среди решённых PR без нового нарушения. Чем ниже, тем
+меньше лишних проверок. Ещё 24 таких PR без ответа.</td>
+</tr>
+<tr>
+<td>Полное ревью</td>
+<td>59/59 = <strong>100%</strong></td>
+<td>Доля прошедших отбор PR, направленных агенту. Снижение экономит
+ресурсы только при сохранении качества.</td>
+</tr>
+<tr>
+<td>Пропуск при отборе</td>
+<td>0/15 = <strong>0%</strong></td>
+<td>Доля новых нарушений, отсеянных до ревью, среди положительных PR с
+решением об отборе. Рост требует проверки фильтра.</td>
+</tr>
+<tr>
+<td>Запрос контекста</td>
+<td>0/37 = <strong>0%</strong></td>
+<td>Доля завершённых полных ревью с запросом уточнения. Рост указывает
+на нехватку данных.</td>
+</tr>
+<tr>
+<td>Время ревью</td>
+<td><strong>133,65 с</strong></td>
+<td>Медиана длительности 37 успешных полных ревью. Меньше лучше при
+неизменном качестве. Очередь CI и подготовка копии исключены.</td>
+</tr>
+<tr>
+<td>Технический сбой</td>
+<td>26/63 = <strong>41,3%</strong></td>
+<td>Доля завершённых попыток со статусом failed. Рост требует разбора по
+этапам.</td>
+</tr>
+<tr>
+<td>Затраты модели на верное решение</td>
+<td><strong>Нет оценки</strong></td>
+<td>Сумма расходов на все попытки в USD / число правильно решённых PR.
+Покрытие 53/63, включая 4 отказа до вызова модели. Нули SDK не
+подтверждают бесплатное ревью.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="источник-и-проверка-расчётов">Источник и проверка расчётов</h2>
+<p>13 декабря 2026 года, 16:55:18–18:10:14 МСК. В отложенную выборку
+вошли 63 публичных PR из 11 репозиториев, отделённых от отладочных по
+проектам. Сервис 8deae68, OpenCode Go, deepseek-v4.1-flash. Три
+параллельных исполнителя, одна попытка на PR. Время всей серии — 74 мин
+56 с. Эталон предварительный. Результат нельзя переносить на поток
+компании без проверки состава PR и затрат времени архитектора.</p>
+<ol type="1">
+<li>В дашборде скачайте JSONL. Сервис фиксирует этапы, длительности и
+действия агента. Обвязка добавляет данные о запуске и сверку с эталоном.
+В публичной версии исключены тексты запросов, цитаты и объяснения
+модели.</li>
+<li>Соедините события по <code>attempt_id</code>. На каждый из 63
+уникальных <code>case_id</code> приходится один <code>started</code>,
+один <code>completed</code> либо <code>failed</code> и один
+<code>evaluated</code>. Всего 189 событий.</li>
+<li>При <code>introduced_violation</code> ожидаем <code>findings</code>,
+при <code>preserved</code> и <code>fixed</code> —
+<code>no_findings</code>. Получаем 13 + 14 + 7 совпадений. Сбой,
+пропуск, запрос контекста и отсутствие оценки не дают зачёта.</li>
+<li>Для сбоев сгруппируйте <code>failed</code> по
+<code>result.error</code>. Для медианы отсортируйте
+<code>result.duration_ms</code> успешных ревью и разделите 19-е значение
+на 1000. Статусы отбора и вердикта находятся в
+<code>result.route.status</code> и
+<code>result.verdict.status</code>.</li>
+<li>После каждой серии заново сверяем старты, завершения и оценки,
+пересобираем HTML из журнала. Незавершённые попытки показываем отдельно,
+при нулевом знаменателе ставим прочерк. В динамике сравниваем только
+одинаковые входы и правила оценки.</li>
+</ol>
+<p><a href="dashboard.html">Перейти к журналу и графикам</a></p>
+</body>
+</html>
