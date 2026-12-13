@@ -256,7 +256,7 @@ function Latency({ rows, open }) {
       </div>
       <div className="note">
         <Timer size={16} />
-        Лимит агента {limit} с · Оранжевый — сбой. {numbered && "Номер по порядку запуска."} Нажмите для разбора.
+        Лимит агента {limit} с, контейнера {rows[0].started.config.timeout_s} с · Оранжевый — сбой. {numbered && "Номер по порядку запуска."} Нажмите для разбора.
       </div>
     </section>
   )
@@ -336,7 +336,8 @@ function Summary({ s, open, filter, select }) {
         <Comparison s={s} />
         {direction && (
           <p>Запущено {m.cases} из {m.series.partition_size}. Оценивается только наличие новых нарушений.
-            Причину нужно сверить отдельно. Для fixed и preserved ожидается no_findings.</p>
+            Причину нужно сверить отдельно. Для fixed и preserved ожидается no_findings.
+            Рекомендуем ручную проверку всех PR. Расхождения с эталоном видны только при тестировании.</p>
         )}
         {corporateOnly && !direction && (
           <p>
@@ -351,7 +352,7 @@ function Summary({ s, open, filter, select }) {
         <section className="issues">
           <h2>Где нужен разбор</h2>
           <button onClick={() => select("review")}>
-            <span>Нужна проверка человеком</span>
+            <span>Сбой или расхождение с эталоном</span>
             <b>
               {issues.length} из {rows.length}
             </b>
@@ -410,8 +411,8 @@ function Summary({ s, open, filter, select }) {
             <b>{m.clean_without_decision}</b>
           </p>
           <p>
-            Повторы в серии {m.retries} · Без завершения {m.unfinished} · Без оценки {m.pending_evaluation} · Вызовов
-            на полное ревью {num(m.calls_per_review)}
+            Повторы в серии {m.retries} · Без завершения {m.unfinished} · Без оценки {m.pending_evaluation} · Вызовов инструментов
+            на успешное полное ревью {num(m.calls_per_review)}
           </p>
           <p>
             Успешные вызовы ·{" "}
