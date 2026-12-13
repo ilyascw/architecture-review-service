@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 304" width="800" height="304" role="img" aria-labelledby="title desc">
+  <title id="title">UnitKeeper · PR #38</title>
+  <desc id="desc">В groups.py:233 ранний commit сохраняет балансы до записи в журнал. При ошибке откат оставляет 7 и 3 вместо 10 и 0.</desc>
+  <rect width="800" height="304" rx="20" fill="#102e29"/>
+  <g font-family="Arial,sans-serif" fill="#f4faf5">
+    <g fill="none" stroke="#89e2b6" stroke-width="3">
+      <circle cx="36" cy="33" r="5"/><circle cx="36" cy="55" r="5"/><circle cx="57" cy="55" r="5"/>
+      <path d="M36 38v12m21 0V40q0-7-7-7h-4m5-5-5 5 5 5"/>
+    </g>
+    <text x="78" y="51" font-size="24" font-weight="bold">UnitKeeper #38</text>
+    <text x="766" y="50" text-anchor="end" font-family="monospace" font-size="21" fill="#b6d4ca">groups.py:233</text>
+    <path d="M32 80H768M390 102v108" stroke="#41645c"/>
+    <g font-family="monospace" font-size="25">
+      <text x="34" y="133" fill="#ffb4a1">− flush()</text>
+      <text x="34" y="183" fill="#89e2b6">+ commit()</text>
+    </g>
+    <path d="M252 155h90m-12-12 12 12-12 12" fill="none" stroke="#89e2b6" stroke-width="3"/>
+    <text x="424" y="124" font-size="21" fill="#b6d4ca">Балансы после отката</text>
+    <text x="424" y="186" font-size="44" font-weight="bold">7 и 3<tspan font-size="24" font-weight="normal" fill="#b6d4ca">  вместо 10 и 0</tspan></text>
+    <rect x="24" y="228" width="752" height="54" rx="10" fill="#ffdfa2"/>
+    <text x="48" y="263" font-size="23" font-weight="bold" fill="#392b17">Деньги переведены, но в журнале нет записи</text>
+  </g>
+</svg>
