@@ -105,6 +105,11 @@ export async function investigate(source: GitSource, context: AgentContext): Pro
         ? [toolTrace(work, part.name, part.state.status, part.state.input)] : [])
       : [])
     const usage = totalUsage(messages.filter(m => m.type === "assistant"))
+    // Failed streams may not contain the final billable step.
+    if (failure) {
+      usage.usd = null
+      usage.source = null
+    }
     const errors = Bun.file(result + ".errors")
     if (await errors.exists()) {
       for (const status of (await errors.text()).trim().split("\n")) trace.push({ tool: "validation", status })

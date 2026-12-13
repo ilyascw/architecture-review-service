@@ -1,12 +1,11 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { writeFile } from "node:fs/promises"
+import { join } from "node:path"
 import { revisionsSchema, verdictPayloadSchema, verdictSchema } from "../../contracts"
 import { requiredEnv } from "../../config"
 import { GitSource, SourceError } from "./git-source"
-
 import { corporatePath, policies, PolicyError, projectPath, selection, validateSelection } from "../../application/policy"
-import { join } from "node:path"
 
 const request = revisionsSchema.parse(JSON.parse(requiredEnv("REVIEW_REQUEST")))
 const source = new GitSource(requiredEnv("REVIEW_GIT_DIR"))
@@ -25,6 +24,7 @@ server.registerTool("submit_result", {
     validateSelection(policy, selected)
     const verdict = verdictSchema.parse(payload)
     for (const finding of verdict.findings) {
+      if (!selected.rules.includes(finding.rule)) throw new PolicyError()
       if (!policyPath.test(finding.policy.path)) {
         throw new SourceError(
           "The policy citation must come from documentation, a declarative contract, or aact.config.ts. " +
@@ -33,9 +33,14 @@ server.registerTool("submit_result", {
       }
       if (finding.policy.path === corporatePath) {
         const rule = policy.corporate.rules.find(r => r.line === finding.policy.line)
-        if (!rule || !selected.rules.includes(rule.id) || !rule.text.includes(finding.policy.quote))
+        if (!rule || rule.id !== finding.rule || !rule.text.includes(finding.policy.quote))
           throw new SourceError("Invalid corporate policy citation")
-      } else await source.confirm(request.base_sha, finding.policy)
+      } else {
+        if (finding.policy.path === projectPath && !policy.project?.rules.some(r =>
+          r.id === finding.rule && r.line === finding.policy.line && r.text.includes(finding.policy.quote)))
+          throw new SourceError("Invalid project policy citation")
+        await source.confirm(request.base_sha, finding.policy)
+      }
       await source.confirm(request.head_sha, finding.change)
     }
     await writeFile(resultPath, JSON.stringify({ verdict, selection: selected }), { flag: "wx", mode: 0o600 })
@@ -44,7 +49,7 @@ server.registerTool("submit_result", {
     const code = error instanceof PolicyError ? "selection" : error instanceof SourceError ? "citation" : "verdict"
     await writeFile(resultPath + ".errors", code + "\n", { flag: "a", mode: 0o600 })
     const message = error instanceof SourceError ? error.message : error instanceof PolicyError
-      ? "Include exactly all rule IDs for the selected classes from both catalogs." : "Invalid or already submitted verdict."
+      ? "Select all matching IDs from both catalogs and use a selected ID for each finding.rule." : "Invalid or already submitted verdict."
     return { isError: true, content: [{ type: "text", text: message }] }
   }
 })

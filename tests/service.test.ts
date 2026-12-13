@@ -215,7 +215,7 @@ test("Git snapshots and MCP validate exact revisions and accept one verdict", as
     try {
       expect((await client.listTools()).tools.map((tool) => tool.name)).toEqual(["submit_result"])
       const policy = { path: "architecture.md", line: 1, quote: "Keep the ledger atomic." }
-      const finding = { rule: "Atomic ledger", policy, change: policy, consequence: "Ledger splits." }
+      const finding = { rule: "CORP-TX", policy, change: policy, consequence: "Ledger splits." }
       const args = { selection: { classes: ["transaction"], rules: ["CORP-TX"] }, status: "findings" as const, findings: [finding], question: null }
       expect((await client.callTool({ name: "submit_result", arguments: args })).isError).toBe(true)
       finding.change = { ...policy, quote: "Use two commits." }
@@ -224,6 +224,9 @@ test("Git snapshots and MCP validate exact revisions and accept one verdict", as
       expect(unsupportedPolicy.isError).toBe(true)
       expect(JSON.stringify(unsupportedPolicy.content)).toContain("policy citation must come from documentation")
       finding.policy = policy
+      finding.rule = "UNSELECTED"
+      expect((await client.callTool({ name: "submit_result", arguments: args })).isError).toBe(true)
+      finding.rule = "CORP-TX"
       expect((await client.callTool({ name: "submit_result", arguments: args })).isError).toBeFalsy()
       expect((await client.callTool({ name: "submit_result", arguments: args })).isError).toBe(true)
       expect((await Bun.file(result).json()).verdict).toEqual(verdictSchema.parse({ status: args.status, findings: args.findings, question: null }))
