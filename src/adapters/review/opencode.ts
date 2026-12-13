@@ -55,6 +55,8 @@ export async function investigate(source: GitSource, context: AgentContext): Pro
     REVIEW_RESULT: result,
   }
   const previous = new Map(Object.keys(env).map((key) => [key, process.env[key]]))
+  const progress: TraceEvent[] = []
+  const start = performance.now()
   const signal = AbortSignal.timeout(180000)
   try {
     await cp(join(import.meta.dir, ".opencode"), config, { recursive: true })
@@ -72,7 +74,8 @@ export async function investigate(source: GitSource, context: AgentContext): Pro
     const sessionID = session.id
     const stream = host.events.subscribe({
       signal,
-      types: ["session.execution.succeeded", "session.execution.failed", "session.execution.interrupted"],
+      types: ["session.execution.succeeded", "session.execution.failed", "session.execution.interrupted",
+        "session.step.started", "session.step.first-token", "session.step.ended", "session.retry.scheduled"],
     })[Symbol.asyncIterator]()
     let failure: string | undefined
     try {
@@ -86,6 +89,15 @@ export async function investigate(source: GitSource, context: AgentContext): Pro
         const next = await stream.next()
         if (next.done) throw new AgentError("agent_event_stream_closed")
         const event = next.value
+        if (event.type === "session.retry.scheduled" || event.type === "session.step.started" ||
+            event.type === "session.step.first-token" || event.type === "session.step.ended") {
+          if (event.data.sessionID === sessionID) {
+            progress.push({ tool: "sdk", elapsed_ms: Math.round(performance.now() - start),
+              status: event.type === "session.retry.scheduled"
+                ? "retry_" + (event.data.error.status ?? "unknown") : event.type.slice(8) })
+          }
+          continue
+        }
         if (event.type === "session.execution.succeeded" && event.data.sessionID === sessionID) break
         if (event.type === "session.execution.failed" && event.data.sessionID === sessionID) {
           failure = event.data.error.status === 429 ? "provider_rate_limited" : "agent_failed"
@@ -96,14 +108,18 @@ export async function investigate(source: GitSource, context: AgentContext): Pro
           break
         }
       }
+    } catch (error) {
+      if (!signal.aborted) throw error
+      failure = "agent_deadline_exceeded"
     } finally {
       await stream.return?.()
     }
-    const messages = await host.sessions.context({ sessionID }, { signal })
+    const messages = await host.sessions.context({ sessionID }, { signal: AbortSignal.timeout(3000) })
     const trace: TraceEvent[] = messages.flatMap((message) => message.type === "assistant"
       ? message.content.flatMap((part) => part.type === "tool"
         ? [toolTrace(work, part.name, part.state.status, part.state.input)] : [])
       : [])
+    trace.unshift(...progress)
     const usage = totalUsage(messages.filter(m => m.type === "assistant"))
     // Failed streams may not contain the final billable step.
     if (failure) {
@@ -120,7 +136,7 @@ export async function investigate(source: GitSource, context: AgentContext): Pro
     const output = await saved.json()
     return { verdict: verdictSchema.parse(output.verdict), selection: selection.parse(output.selection), trace, usage }
   } catch (error) {
-    if (signal.aborted) throw new AgentError("agent_deadline_exceeded")
+    if (signal.aborted && !(error instanceof AgentError)) throw new AgentError("agent_deadline_exceeded", progress)
     throw error
   } finally {
     for (const [key, value] of previous) {
