@@ -82,11 +82,12 @@ const status = (r) =>
       : !r.evaluated
         ? "Без оценки"
         : r.evaluated.correct
-          ? "Верно"
+          ? r.evaluated.direction ? "Совпало направление" : "Верно"
           : "Проверить"
 const title = (s) =>
   [...new Set(s.rows.map((r) => r.started.case.repository))].map((repo) => names[repo] ?? repo).join(" + ")
 const cohort = (s) => {
+  if (s.stats.series.partition === "test") return "Test · направление"
   const name = s.stats.series.series
   if (name.startsWith("pilot")) return "Пилот"
   if (name.startsWith("control-")) return "Контроль · знакомые кейсы"
@@ -112,7 +113,7 @@ function Comparison({ s }) {
     .filter((r) => r.started.attempt === 1 && r.evaluated)
     .map((r) => [earlier.find((p) => sameInput(p, r)), r])
     .filter(([p]) => p)
-  if (!pairs.length) return null
+  if (!pairs.length || s.stats.series.scoring === "direction") return null
   const count = (i, predicate) => pairs.filter((pair) => predicate(pair[i])).length
   const exact = (r) => r.evaluated.correct
   return (
@@ -155,7 +156,7 @@ function History({ choose }) {
                     <button className="link">{m.series.series}</button>
                   </td>
                   <td>{time(s.rows[0].started.at, true)}</td>
-                  <td>{hasGrades(s) ? ratio(m.first_correct) : "—"}</td>
+                  <td>{m.series.scoring !== "direction" && hasGrades(s) ? ratio(m.first_correct) : "—"}</td>
                   <td>{hasGrades(s) ? ratio(m.verdict_agreement) : "—"}</td>
                   <td>{m.median_seconds.total == null ? "—" : num(m.median_seconds.total) + " с"}</td>
                   <td>
@@ -218,7 +219,8 @@ function Modal({ close, children }) {
 }
 
 function Latency({ rows, open }) {
-  const max = Math.max(180, ...rows.map((r) => (result(r).duration_ms ?? 0) / 1000))
+  const limit = rows[0].started.config.timeout_s - 60
+  const max = Math.max(limit, ...rows.map((r) => (result(r).duration_ms ?? 0) / 1000))
   const longest = Math.max(...rows.map((r) => result(r).duration_ms ?? 0))
   return (
     <section className="chart">
@@ -251,7 +253,7 @@ function Latency({ rows, open }) {
       </div>
       <div className="note">
         <Timer size={16} />
-        Лимит агента 180 с · Столбец открывает трейс всего ревью
+        Лимит агента {limit} с · Столбец открывает трейс всего ревью
       </div>
     </section>
   )
@@ -259,6 +261,8 @@ function Latency({ rows, open }) {
 
 function Summary({ s, open, filter, select }) {
   const { stats: m, rows } = s
+  const direction = m.series.scoring === "direction"
+  const detection = direction ? m.positive_alerts : m.detection
   const issues = rows.filter(problem)
   const err = rows.filter((r) => errors(r).length)
   const calls = rows.flatMap(errors)
@@ -287,15 +291,15 @@ function Summary({ s, open, filter, select }) {
         {[
           [
             CircleCheck,
-            "Точное совпадение",
+            direction ? "Совпало направление" : "Точное совпадение",
             hasGrades(s) ? rate(m.first_correct) : "—",
             hasGrades(s) ? ratio(m.first_correct) + " · первый запуск" : "Нет оценок",
           ],
           [
             ScanSearch,
-            "Совпало нарушение",
-            hasGrades(s) ? rate(m.detection) : "—",
-            hasGrades(s) ? ratio(m.detection) + " · цель 100%" : "Нет оценок",
+            direction ? "Сигнал на нарушениях" : "Совпало нарушение",
+            hasGrades(s) ? rate(detection) : "—",
+            hasGrades(s) ? ratio(detection) + " · цель 100%" : "Нет оценок",
           ],
           [CircleAlert, "Ложные тревоги", rate(m.false_alarm), ratio(m.false_alarm) + " чистых с решением"],
           [
@@ -319,7 +323,11 @@ function Summary({ s, open, filter, select }) {
         <b>Совпал вердикт · {hasGrades(s) ? ratio(m.verdict_agreement) : "—"}</b>
         <span>Сигнал на кейсах с нарушением · {hasGrades(s) ? ratio(m.positive_alerts) : "—"}</span>
         <Comparison s={s} />
-        {corporateOnly && (
+        {direction && (
+          <p>Запущено {m.cases} из {m.series.partition_size}. Оценивается только наличие новых нарушений.
+            Причину нужно сверить отдельно. Для fixed и preserved ожидается no_findings.</p>
+        )}
+        {corporateOnly && !direction && (
           <p>
             Только корпоративные правила. Для нарушений эталон требует проектные ID, которых нет у агента. Совпадение вердикта
             «есть нарушение / чисто» не гарантирует, что найдено именно ожидаемое нарушение. Проверьте
@@ -409,7 +417,7 @@ function Summary({ s, open, filter, select }) {
             · покрытие {rows.filter((r) => result(r).usage?.tokens).length}/{rows.length}
           </p>
           <p>
-            Оценка SDK за верное решение{" "}
+            Оценка SDK за {direction ? "совпадение направления" : "верное решение"}{" "}
             {m.sdk_usd_per_solved == null ? "недоступна" : num(m.sdk_usd_per_solved, 5) + " USD"} · покрытие{" "}
             {ratio(m.cost_coverage)}. Фактическое списание по подписке неизвестно.
           </p>
@@ -612,6 +620,7 @@ function Trace({ r, open }) {
               Эталон ·{" "}
               {!r.evaluated
                 ? "Без оценки"
+                : r.evaluated.direction ? r.evaluated.direction
                 : r.evaluated.expected.length
                   ? r.evaluated.expected.map((t) => t.rule_id + " " + t.path + ":" + t.line).join(", ")
                   : "Чисто"}
