@@ -54,6 +54,8 @@ const code = {
   invalid_input: "Формат ввода",
   timeout: "Таймаут",
   unclassified: "Без кода",
+  verdict_missing: "Нет вердикта",
+  invalid_source_revision_or_diff: "Ревизия или diff отклонены",
   agent_deadline_exceeded: "Истёк лимит агента",
 }
 const key = (r) => r.started.attempt_id
@@ -220,6 +222,7 @@ function Modal({ close, children }) {
 
 function Latency({ rows, open }) {
   const limit = rows[0].started.config.timeout_s - 60
+  const numbered = rows.some(r => id(r).length > 10)
   const max = Math.max(limit, ...rows.map((r) => (result(r).duration_ms ?? 0) / 1000))
   const longest = Math.max(...rows.map((r) => result(r).duration_ms ?? 0))
   return (
@@ -235,17 +238,17 @@ function Latency({ rows, open }) {
               <span>{num((max * n) / 3, 0)}</span>
             </div>
           ))}
-          {rows.map((r) => {
+          {rows.map((r, i) => {
             const ms = result(r).duration_ms
             return (
-              <button key={key(r)} title={id(r) + " · " + sec(ms)} onClick={() => open(r)}>
+              <button key={key(r)} aria-label={id(r) + " · " + sec(ms)} title={id(r) + " · " + sec(ms)} onClick={() => open(r)}>
                 <i
                   className={result(r).error ? "red" : ms === longest ? "peak" : ""}
                   style={{ height: (ms ?? 0) / 10 / max + "%" }}
                 >
                   <b>{ms == null ? "—" : num(ms / 1000, 0)}</b>
                 </i>
-                <small>{id(r).replace(/^boutique-/, "bt-")}</small>
+                <small>{numbered ? "№ " + (i + 1) : id(r)}</small>
               </button>
             )
           })}
@@ -253,7 +256,7 @@ function Latency({ rows, open }) {
       </div>
       <div className="note">
         <Timer size={16} />
-        Лимит агента {limit} с · Столбец открывает трейс всего ревью
+        Лимит агента {limit} с · Оранжевый — сбой. {numbered && "Номер по порядку запуска."} Нажмите для разбора.
       </div>
     </section>
   )
@@ -263,6 +266,8 @@ function Summary({ s, open, filter, select }) {
   const { stats: m, rows } = s
   const direction = m.series.scoring === "direction"
   const detection = direction ? m.positive_alerts : m.detection
+  const decided = rows.filter(r => ["findings", "no_findings"].includes(result(r).verdict?.status))
+  const clean = rows.filter(r => !r.started.case.has_violation).length
   const issues = rows.filter(problem)
   const err = rows.filter((r) => errors(r).length)
   const calls = rows.flatMap(errors)
@@ -320,8 +325,14 @@ function Summary({ s, open, filter, select }) {
         ))}
       </div>
       <section className="agreement">
-        <b>Совпал вердикт · {hasGrades(s) ? ratio(m.verdict_agreement) : "—"}</b>
-        <span>Сигнал на кейсах с нарушением · {hasGrades(s) ? ratio(m.positive_alerts) : "—"}</span>
+        {direction ? (
+          <>
+            <b>Есть решение · {decided.length} из {rows.length}</b>
+            <span>Совпало среди решений · {decided.filter(r => r.evaluated?.correct).length} из {decided.length}</span>
+            <span>Если всегда отвечать «чисто» · {clean} из {rows.length} совпадений</span>
+          </>
+        ) : <><b>Совпал вердикт · {hasGrades(s) ? ratio(m.verdict_agreement) : "—"}</b>
+        <span>Сигнал на кейсах с нарушением · {hasGrades(s) ? ratio(m.positive_alerts) : "—"}</span></>}
         <Comparison s={s} />
         {direction && (
           <p>Запущено {m.cases} из {m.series.partition_size}. Оценивается только наличие новых нарушений.
@@ -340,7 +351,7 @@ function Summary({ s, open, filter, select }) {
         <section className="issues">
           <h2>Где нужен разбор</h2>
           <button onClick={() => select("review")}>
-            <span>Без подтверждения верности</span>
+            <span>Нужна проверка человеком</span>
             <b>
               {issues.length} из {rows.length}
             </b>
@@ -353,12 +364,11 @@ function Summary({ s, open, filter, select }) {
             </b>
             <ChevronRight />
           </button>
-          {failed.length > 0 && (
-            <button className="bad" onClick={() => open(failed[0])}>
-              {code[result(failed[0]).error] ?? result(failed[0]).error} · {id(failed[0])}
-              <ArrowUpRight />
+          {counts(failed.map((r) => result(r).error)).map(([k, v]) => (
+            <button className="bad" key={k} onClick={() => select("failure:" + k)}>
+              <span>{code[k] ?? k}</span><b>{v}</b><ChevronRight />
             </button>
-          )}
+          ))}
           <button onClick={() => select("repeated")}>
             <span>Повтор отправки внутри ревью</span>
             <b>
@@ -432,12 +442,17 @@ function Journal({ rows, filter, select, open }) {
     review: "Без подтверждения верности",
     repeated: "Повтор отправки",
     failed: "Технический сбой",
+    ...Object.fromEntries(rows.filter((r) => result(r).error).map((r) => {
+      const k = result(r).error
+      return ["failure:" + k, code[k] ?? k]
+    })),
     tools: "Ошибки инструментов",
     ...Object.fromEntries(rows.flatMap(errors).map((t) => [t.tool, label(t.tool)])),
   }
   const shown = rows.filter(
     (r) =>
       filter === "all" ||
+      filter === "failure:" + result(r).error ||
       (filter === "repeated"
         ? repeated(r)
         : filter === "review"
@@ -562,6 +577,8 @@ function Trace({ r, open }) {
       {x.error && (
         <p className="alert">
           {x.stage} · {code[x.error] ?? x.error} · {x.error}
+          {x.trace?.length > 0 && <> · Завершено шагов модели {x.trace.filter(t => t.status === "step.ended").length}
+            {" · "}Отправок вердикта {tools(r).filter(t => t.tool === "result_submit_result").length}</>}
         </p>
       )}
       <div className="stages">
@@ -602,7 +619,7 @@ function Trace({ r, open }) {
               {f.rule} · {f.change.path}:{f.change.line}
             </summary>
             <div className="details">
-              {["policy", "change"].map((k) => (
+              {["policy", "change"].filter((k) => f[k]?.quote).map((k) => (
                 <p key={k}>
                   {k === "policy" ? "Правило" : "Изменение"} · {f[k].path}:{f[k].line}
                   <br />
@@ -795,7 +812,7 @@ function App() {
           </label>
         </div>
         <p>
-          {title(s)} ·{" "}
+          {m.series.scoring === "direction" ? "Репозиториев · " + new Set(rows.map(r => r.started.case.repository)).size : title(s)} ·{" "}
           {s.rows.every((r) => r.started.case.project_skill === null)
             ? "Исходные PR"
             : "Синтетические изменения"}{" "}
@@ -814,6 +831,14 @@ function App() {
           {modal === "guide" ? (
             <article>
               <h1>Как читать отчёт</h1>
+              {m.series.scoring === "direction" ? <>
+                <p>Каждый PR проверяется один раз. В эталоне introduced_violation означает новое нарушение,
+                fixed — исправление, preserved — сохранение правила. Для двух последних ожидаем no_findings.</p>
+                <h2>Качество</h2>
+                <p>Доля совпадений считается по всем запущенным PR. Сигнал — любое замечание на PR с новым нарушением.
+                Совпадение причины требует отдельной проверки. Ложные тревоги считаем среди PR без нового нарушения,
+                получивших однозначный ответ. Сбои остаются в знаменателе основной метрики.</p>
+              </> : <>
               <p>
                 Снимок запусков OpenCode Go. Контроль повторяет знакомые синтетические изменения PingTower и
                 UnitKeeper. В зачёт первого запуска идут и ревью, где пришлось исправить отправку вердикта.
@@ -830,6 +855,7 @@ function App() {
                 Совпадение вердикта учитывает только наличие или отсутствие нарушений на первом запуске.
                 Запрос контекста, пропуск и сбой не дают совпадения.
               </p>
+              </>}
               <h2>Время и ошибки</h2>
               <p>
                 Медиана по успешным полным ревью, без подготовки репозитория. График показывает все попытки.
@@ -837,11 +863,14 @@ function App() {
                 создаёт ещё одну попытку.
               </p>
               <h2>Пример разбора</h2>
-              <p>
+              {m.series.scoring === "direction" ? <p>
+                Нажмите на причину сбоя в блоке «Где нужен разбор». Выберите попытку в журнале.
+                Сравните время, последний шаг модели и отправки результата с лимитами агента.
+              </p> : <p>
                 В пилоте e7d506d откройте uk-004. Через 180 с агент прерван без вердикта. Сравните вызовы
                 поиска с тем же кейсом в следующем пилоте. В серии PingTower сервис не проверяет PlantUML
                 через AACT. Сравнение разных проектов не измеряет эффект версии.
-              </p>
+              </p>}
               <p>
                 Кнопка JSONL выгружает события выбранной серии. В archbench доступны повторные расчёты через{" "}
                 <code>archbench product --report --journal файл.jsonl</code>.
