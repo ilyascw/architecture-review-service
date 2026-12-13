@@ -99,26 +99,37 @@ export class GitSource {
     const sizes = (await this.git(["cat-file", "--batch-check=%(objectsize)"], 1024 * 1024, ids))
       .toString().trim().split("\n").map(Number)
     const size = sizes.reduce((sum, value) => sum + value, 0)
-    if (sizes.length !== paths.length || !Number.isSafeInteger(size) || size > 128 * 1024 * 1024) {
-      throw new SourceError("invalid snapshot size or repository snapshot exceeds 128 MiB")
+    if (sizes.length !== paths.length || !Number.isSafeInteger(size) || size > 320 * 1024 * 1024) {
+      throw new SourceError("invalid snapshot size or repository snapshot exceeds 320 MiB")
     }
-    const objects = await this.git(["cat-file", "--batch"], size + 80 * paths.length, ids)
-    let offset = 0
-    for (const [{ path, oid }, length] of paths.map((entry, index) => [entry, sizes[index]] as const)) {
-      const header = Buffer.from(`${oid} blob ${length}\n`)
-      if (!objects.subarray(offset, offset + header.length).equals(header)) {
-        throw new SourceError("invalid Git blob header")
+    // Bound each Git response independently of the overall checkout size.
+    for (let first = 0; first < paths.length;) {
+      let end = first, bytes = 0
+      do {
+        bytes += sizes[end++]
+      } while (end < paths.length && bytes + sizes[end] <= 16 * 1024 * 1024)
+      const batch = paths.slice(first, end).map(({ oid }) => oid).join("\n") + "\n"
+      const objects = await this.git(["cat-file", "--batch"], bytes + 80 * (end - first), batch)
+      let offset = 0
+      for (let index = first; index < end; index++) {
+        const { path, oid } = paths[index]
+        const length = sizes[index]
+        const header = Buffer.from(`${oid} blob ${length}\n`)
+        if (!objects.subarray(offset, offset + header.length).equals(header)) {
+          throw new SourceError("invalid Git blob header")
+        }
+        const start = offset + header.length
+        offset = start + length + 1
+        if (objects[offset - 1] !== 10) throw new SourceError("incomplete Git blob")
+        if (unsafeContent(objects.subarray(start, offset - 1).toString("latin1"))) continue
+        await mkdir(dirname(path), { recursive: true })
+        try {
+          await writeFile(path, objects.subarray(start, offset - 1), { flag: "wx", mode: 0o444 })
+        } catch {
+          throw new SourceError("could not create the repository snapshot")
+        }
       }
-      const start = offset + header.length
-      offset = start + length + 1
-      if (objects[offset - 1] !== 10) throw new SourceError("incomplete Git blob")
-      if (unsafeContent(objects.subarray(start, offset - 1).toString("latin1"))) continue
-      await mkdir(dirname(path), { recursive: true })
-      try {
-        await writeFile(path, objects.subarray(start, offset - 1), { flag: "wx", mode: 0o444 })
-      } catch {
-        throw new SourceError("could not create the repository snapshot")
-      }
+      first = end
     }
   }
 
