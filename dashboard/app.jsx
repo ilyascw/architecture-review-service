@@ -908,9 +908,15 @@ function App() {
     .sort()
     .at(-1)
   useEffect(() => {
+    const syncTab = () => {
+      const tab = location.hash.slice(1)
+      if (["usage", "engineering", "product"].includes(tab) || (paired && tab === "compare")) setRole(tab)
+    }
+    window.addEventListener("hashchange", syncTab)
     if (role !== "compare" && location.hash === "#" + view) {
       document.querySelector(".views").scrollIntoView()
     }
+    return () => window.removeEventListener("hashchange", syncTab)
   }, [])
   function changeView(name) {
     setView(name)
@@ -932,7 +938,7 @@ function App() {
   function choose(i) {
     setSlice("")
     setView("journal")
-    changeRole("product")
+    changeRole(role)
     setIdx(i)
     setFilter("all")
   }
@@ -960,7 +966,7 @@ function App() {
             {rows.every(r => r.source) &&
               <p><b>{m.cases} реальных PR</b> из {new Set(rows.map(r => r.started.case.repository)).size} проектов с открытым кодом на GitHub</p>}
           </div>
-          {series.length > 1 && <label>
+          {role !== "compare" && series.length > 1 && <label>
             <Activity size={17} />
             <select value={idx} aria-label="Серия" onChange={(e) => choose(+e.target.value)}>
               {series.map((item, i) => (

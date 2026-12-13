@@ -40,7 +40,7 @@ function Ring({ title, items, total, counts, caption }) {
         </svg>
         <div><strong>{percent(counts[items[0][0]], total)}</strong><small>{caption}</small></div>
       </div>
-      <div className="token-values">{items.map(([k, label]) =>
+      <div className="token-values">{items.filter(([k]) => k !== "cacheWrite" || counts[k] > 0).map(([k, label]) =>
         <div key={k}><i style={{background:palette[k]}}/>{label}<b>{num(counts[k])}</b></div>
       )}</div>
     </div>
