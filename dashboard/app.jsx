@@ -1,17 +1,12 @@
 import React, { useState, useRef, useEffect } from "react"
 import { createRoot } from "react-dom/client"
 import {
-  Layers,
+  GitPullRequest,
   ArrowUpRight,
   X,
   ChevronRight,
-  Timer,
-  CircleCheck,
-  CircleAlert,
-  ScanSearch,
   Activity,
   ListFilter,
-  Clock3,
   BookOpen,
   ArrowDownToLine,
 } from "lucide-react"
@@ -30,11 +25,11 @@ const time = (s, date = false) =>
     second: "2-digit",
   })
 const verdict = {
-  findings: "Нарушение",
+  findings: "Есть замечания",
   no_findings: "Чисто",
   needs_context: "Нужен контекст",
   skipped: "Пропуск",
-  failed: "Сбой",
+  failed: "Нет ответа",
 }
 const names = {
   unitkeeper: "UnitKeeper",
@@ -84,8 +79,8 @@ const status = (r) =>
       : !r.evaluated
         ? "Без оценки"
         : r.evaluated.correct
-          ? r.evaluated.direction ? "Совпало направление" : "Верно"
-          : "Проверить"
+          ? "Верно"
+          : "Расхождение"
 const title = (s) =>
   [...new Set(s.rows.map((r) => r.started.case.repository))].map((repo) => names[repo] ?? repo).join(" + ")
 const cohort = (s) => {
@@ -221,44 +216,68 @@ function Modal({ close, children }) {
 }
 
 function Latency({ rows, open }) {
+  const [active, setActive] = useState(null)
   const limit = rows[0].started.config.timeout_s - 60
-  const numbered = rows.some(r => id(r).length > 10)
-  const max = Math.max(limit, ...rows.map((r) => (result(r).duration_ms ?? 0) / 1000))
-  const longest = Math.max(...rows.map((r) => result(r).duration_ms ?? 0))
+  const max = Math.max(limit, ...rows.map(r => (result(r).duration_ms ?? 0) / 1000))
+  const ticks = [0, limit / 3, 2 * limit / 3, limit]
   return (
     <section className="chart">
       <div className="flex">
-        <h2>Время ревью</h2>
-        <span>секунды</span>
+        <h2>Время проверки PR</h2>
+        <span>Лимит агента {limit} с</span>
       </div>
-      <div className="plot-scroll">
-        <div className="plot" style={{ minWidth: rows.length * 30 }}>
-          {[0, 1, 2, 3].map((n) => (
-            <div className="line" key={n} style={{ bottom: (n * 100) / 3 + "%" }}>
-              <span>{num((max * n) / 3, 0)}</span>
-            </div>
-          ))}
-          {rows.map((r, i) => {
-            const ms = result(r).duration_ms
-            return (
-              <button key={key(r)} aria-label={id(r) + " · " + sec(ms)} title={id(r) + " · " + sec(ms)} onClick={() => open(r)}>
-                <i
-                  className={result(r).error ? "red" : ms === longest ? "peak" : ""}
-                  style={{ height: (ms ?? 0) / 10 / max + "%" }}
-                >
-                  <b>{ms == null ? "—" : num(ms / 1000, 0)}</b>
-                </i>
-                <small>{numbered ? "№ " + (i + 1) : id(r)}</small>
-              </button>
-            )
-          })}
-        </div>
+      <div className="plot">
+        {ticks.map(t => (
+          <div key={t} className="line" style={{bottom: 100 * t / max + "%"}}>
+            <span>{num(t, 0)} с</span>
+          </div>
+        ))}
+        {rows.map((r, i) => {
+          const ms = result(r).duration_ms
+          const name = [id(r), sec(ms), status(r)].join(" · ")
+          return (
+            <button key={key(r)} aria-label={name} onClick={() => open(r)}
+              onPointerEnter={() => setActive(name)} onPointerLeave={() => setActive(null)}
+              onFocus={() => setActive(name)} onBlur={() => setActive(null)}>
+              <i className={outcome(r)} style={{height: (ms ?? 0) / 10 / max + "%"}} />
+              {(i === 0 || i === rows.length - 1 || (i + 1) % 10 === 0 && rows.length - i > 4) &&
+                <small>{i + 1}</small>}
+            </button>
+          )
+        })}
       </div>
-      <div className="note">
-        <Timer size={16} />
-        Лимит агента {limit} с, контейнера {rows[0].started.config.timeout_s} с · Оранжевый — сбой. {numbered && "Номер по порядку запуска."} Нажмите для разбора.
-      </div>
+      <div className="plot-info">{active ?? "Порядок запуска. Выберите столбец, чтобы открыть ревью."}</div>
     </section>
+  )
+}
+
+const outcome = r => result(r).error ? "failed" : r.evaluated?.correct ? "match" : "other"
+
+function Projects({ rows, select }) {
+  const groups = Object.entries(Object.groupBy(rows, r => r.started.case.repository))
+    .map(([repo, items]) => ({
+      repo, total: items.length,
+      correct: items.filter(r => r.evaluated?.correct).length,
+      failed: items.filter(r => result(r).error).length,
+      positive: items.filter(r => r.started.case.has_violation).length,
+    })).sort((a, b) => b.failed - a.failed || b.total - a.total)
+  return (
+    <details id="projects" open={location.hash === "#projects"}>
+      <summary>Результаты по проектам · {groups.length}</summary>
+      <p>В последнем столбце — число PR с новым нарушением по эталону. Выберите проект, чтобы открыть его проверки.</p>
+      <div className="scroll">
+        <table>
+          <thead><tr><th>Проект</th><th>PR</th><th>Верно</th><th>Расхождения</th><th>Сбои</th><th>С нарушением</th></tr></thead>
+          <tbody>{groups.map(g => (
+            <tr key={g.repo} onClick={() => select("repo:" + g.repo)}>
+              <td><button className="link" title={g.repo}>{g.repo}</button></td>
+              <td>{g.total}</td><td>{g.correct}</td><td>{g.total - g.correct - g.failed}</td>
+              <td className={g.failed ? "bad" : ""}>{g.failed}</td><td>{g.positive}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+    </details>
   )
 }
 
@@ -293,52 +312,33 @@ function Summary({ s, open, filter, select }) {
   return (
     <>
       <div className="kpis">
-        {[
-          [
-            CircleCheck,
-            direction ? "Совпало направление" : "Точное совпадение",
-            hasGrades(s) ? rate(m.first_correct) : "—",
-            hasGrades(s) ? ratio(m.first_correct) + " · первый запуск" : "Нет оценок",
-          ],
-          [
-            ScanSearch,
-            direction ? "Сигнал на нарушениях" : "Совпало нарушение",
-            hasGrades(s) ? rate(detection) : "—",
-            hasGrades(s) ? ratio(detection) + " · цель 100%" : "Нет оценок",
-          ],
-          [CircleAlert, "Ложные тревоги", rate(m.false_alarm), ratio(m.false_alarm) + " чистых с решением"],
-          [
-            Clock3,
-            "Медиана ревью",
-            m.median_seconds.total == null ? "—" : num(m.median_seconds.total) + " с",
-            "Успешные полные ревью",
-          ],
-        ].map(([Icon, k, v, d]) => (
-          <section key={k}>
-            <div>
-              <Icon size={17} />
-              {k}
-            </div>
-            <strong>{v}</strong>
-            <span>{d}</span>
-          </section>
-        ))}
+        <div>
+          <span>{direction ? "Верные ответы" : "Точное совпадение"}</span>
+          <strong>{hasGrades(s) ? rate(m.first_correct) : "—"}</strong>
+          <small>{hasGrades(s) ? ratio(m.first_correct) + " с первой попытки" : "Нет оценок"}</small>
+        </div>
+        <div>
+          <span>{direction ? "Сигнал о нарушении" : "Обнаружены нарушения"}</span>
+          <strong>{hasGrades(s) ? rate(detection) : "—"}</strong>
+          <small>{hasGrades(s) ? ratio(detection) + (direction ? " PR с нарушением" : " · цель 100%") : "Нет оценок"}</small>
+        </div>
+        <div>
+          <span>Ложные тревоги</span>
+          <strong>{rate(m.false_alarm)}</strong>
+          <small>{ratio(m.false_alarm)} ответов на PR без нарушений</small>
+        </div>
+        <div>
+          <span>Медиана времени</span>
+          <strong>{m.median_seconds.total == null ? "—" : num(m.median_seconds.total) + " с"}</strong>
+          <small>По ревью с ответом агента</small>
+        </div>
       </div>
       <section className="agreement">
         {direction ? (
-          <>
-            <b>Есть решение · {decided.length} из {rows.length}</b>
-            <span>Совпало среди решений · {decided.filter(r => r.evaluated?.correct).length} из {decided.length}</span>
-            <span>Если всегда отвечать «чисто» · {clean} из {rows.length} совпадений</span>
-          </>
+          <p>Ответ получен по <b>{decided.length} из {rows.length} PR ({num(100 * decided.length / rows.length)}%)</b>. В {decided.filter(r => r.evaluated?.correct).length} случаях агент верно определил, появилось ли нарушение. Причину проверяет архитектор.</p>
         ) : <><b>Совпал вердикт · {hasGrades(s) ? ratio(m.verdict_agreement) : "—"}</b>
         <span>Сигнал на кейсах с нарушением · {hasGrades(s) ? ratio(m.positive_alerts) : "—"}</span></>}
         <Comparison s={s} />
-        {direction && (
-          <p>Запущено {m.cases} из {m.series.partition_size}. Оценивается только наличие новых нарушений.
-            Причину нужно сверить отдельно. Для fixed и preserved ожидается no_findings.
-            Рекомендуем ручную проверку всех PR. Расхождения с эталоном видны только при тестировании.</p>
-        )}
         {corporateOnly && !direction && (
           <p>
             Только корпоративные правила. Для нарушений эталон требует проектные ID, которых нет у агента. Совпадение вердикта
@@ -348,28 +348,41 @@ function Summary({ s, open, filter, select }) {
         )}
       </section>
       <div className="panels">
-        <Latency rows={rows} open={open} />
-        <section className="issues">
-          <h2>Где нужен разбор</h2>
-          <button onClick={() => select("review")}>
-            <span>Сбой или расхождение с эталоном</span>
-            <b>
-              {issues.length} из {rows.length}
-            </b>
-            <ChevronRight />
+        <div className="durations">
+          <Latency key={m.series.series} rows={rows} open={open} />
+          <div className="legend">
+            {[["match", "Верно"], ["other", direction ? "Расхождение" : "Прочие"], ["failed", "Сбой"]].map(([k, name]) => (
+              <button key={k} onClick={() => select(k)}>
+                <i className={k} />{name} <b>{rows.filter(r => outcome(r) === k).length}</b>
+              </button>
+            ))}
+          </div>
+        </div>
+        <section className="failures">
+          <div className="flex">
+            <h2>Технические сбои</h2><span>Цель 0%</span>
+          </div>
+          <button className="failure-total" onClick={() => select("failed")}>
+            <b>{rate(m.failures)}</b> <span>{failed.length} из {rows.length} попыток</span><ChevronRight size={17}/>
           </button>
-          <button onClick={() => select("failed")}>
-            <span>Технические сбои · цель 0</span>
-            <b>
-              {ratio(m.failures)} · {rate(m.failures)}
-            </b>
-            <ChevronRight />
-          </button>
-          {counts(failed.map((r) => result(r).error)).map(([k, v]) => (
-            <button className="bad" key={k} onClick={() => select("failure:" + k)}>
-              <span>{code[k] ?? k}</span><b>{v}</b><ChevronRight />
+          {counts(failed.map(r => result(r).error)).map(([k, v]) => (
+            <button className="reason" key={k} onClick={() => select("failure:" + k)}>
+              {code[k] ?? k}<b>{v}</b><ChevronRight size={15}/>
+              <i style={{width: 100 * v / failed.length + "%"}}/>
             </button>
           ))}
+        </section>
+      </div>
+      {direction && <Projects rows={rows} select={select} />}
+      <details className="diagnostics">
+        <summary>Подробности проверки и ошибки инструментов</summary>
+        <div className="issues">
+          {direction && <p>Ответ «нет новых нарушений» для каждого PR совпал бы с эталоном в {clean} из {rows.length} случаев.
+            При этом все новые нарушения остались бы без замечаний. Цель — получить сигнал по каждому такому PR.
+            Пока архитектору стоит проверять все PR. Сравнение с эталоном доступно только в тесте.</p>}
+          <button onClick={() => select("review")}>
+            <span>Сбой или расхождение с эталоном</span><b>{issues.length} из {rows.length}</b><ChevronRight />
+          </button>
           <button onClick={() => select("repeated")}>
             <span>Повтор отправки внутри ревью</span>
             <b>
@@ -399,15 +412,15 @@ function Summary({ s, open, filter, select }) {
           {detailed.length > 0 && (
             <p>Отказы отправки · {detailed.map(([k, v]) => (code[k] ?? k) + " " + v).join(" · ")}</p>
           )}
-        </section>
-      </div>
+        </div>
+      </details>
       <Journal {...{ rows, filter, select, open }} />
       <details>
-        <summary>Отбор, нагрузка и инструменты</summary>
+        <summary>Отбор, нагрузка и стоимость</summary>
         <div className="details">
           <p>
             Полное ревью <b>{ratio(m.full_review)}</b> · Пропуск при отборе <b>{ratio(m.missed_at_route)}</b>{" "}
-            (цель 0) · Запросы контекста <b>{ratio(m.needs_context)}</b> · Чистые без решения{" "}
+            (цель 0) · Запросы контекста <b>{ratio(m.needs_context)}</b> · PR без нового нарушения и без ответа{" "}
             <b>{m.clean_without_decision}</b>
           </p>
           <p>
@@ -440,7 +453,11 @@ function Summary({ s, open, filter, select }) {
 function Journal({ rows, filter, select, open }) {
   const options = {
     all: "Все попытки",
-    review: "Без подтверждения верности",
+    ...Object.fromEntries(rows.filter(r => r.evaluated?.direction).map(r =>
+      ["repo:" + r.started.case.repository, r.started.case.repository])),
+    review: "Сбой или расхождение",
+    match: "Верно",
+    other: "Расхождение или нет оценки",
     repeated: "Повтор отправки",
     failed: "Технический сбой",
     ...Object.fromEntries(rows.filter((r) => result(r).error).map((r) => {
@@ -452,15 +469,13 @@ function Journal({ rows, filter, select, open }) {
   }
   const shown = rows.filter(
     (r) =>
-      filter === "all" ||
+      filter === "all" || filter === outcome(r) || filter === "repo:" + r.started.case.repository ||
       filter === "failure:" + result(r).error ||
       (filter === "repeated"
         ? repeated(r)
         : filter === "review"
           ? problem(r)
-          : filter === "failed"
-            ? result(r).error
-            : errors(r).some((t) => filter === "tools" || t.tool === filter)),
+          : errors(r).some((t) => filter === "tools" || t.tool === filter)),
   )
   return (
     <section id="journal">
@@ -468,6 +483,7 @@ function Journal({ rows, filter, select, open }) {
         <h2>
           Журнал ревью <span>{shown.length}</span>
         </h2>
+        {rows.every(r => r.source) && <span className="journal-help">В каждой записи есть ссылка на исходный PR</span>}
         <label>
           <ListFilter size={16} />
           <select aria-label="Фильтр попыток" value={filter} onChange={(e) => select(e.target.value)}>
@@ -483,7 +499,7 @@ function Journal({ rows, filter, select, open }) {
         <table>
           <thead>
             <tr>
-              {["Кейс", "Старт, МСК", "Эталон", "Вердикт", "Оценка", "Время", "Ошибки вызовов", ""].map(
+              {["PR", "Старт, МСК", "Эталон", "Ответ агента", "Оценка", "Время", "Ошибки вызовов", ""].map(
                 (k) => (
                   <th key={k}>{k}</th>
                 ),
@@ -494,8 +510,8 @@ function Journal({ rows, filter, select, open }) {
             {shown.map((r) => (
               <tr key={key(r)} onClick={() => open(r)}>
                 <td>
-                  <button className="link">
-                    {id(r)}
+                  <button className="link" title={id(r)}>
+                    {r.source ? r.started.case.repository.split("/").at(-1) + " #" + r.source.pr_url.split("/").at(-1) : id(r)}
                     {r.started.attempt > 1 ? " #" + r.started.attempt : ""}
                   </button>
                 </td>
@@ -503,7 +519,7 @@ function Journal({ rows, filter, select, open }) {
                 <td>{r.started.case.has_violation ? "Нарушение" : "Чисто"}</td>
                 <td>{verdict[result(r).verdict?.status ?? result(r).outcome] ?? "—"}</td>
                 <td>
-                  <b className={"tag " + (problem(r) ? "warn" : "")}>{status(r)}</b>
+                  <b className={"tag " + outcome(r)}>{status(r)}</b>
                 </td>
                 <td>{sec(result(r).duration_ms)}</td>
                 <td className={errors(r).length ? "bad" : ""}>{r.terminal ? errors(r).length : "—"}</td>
@@ -778,9 +794,14 @@ function App() {
     .filter(Boolean)
     .sort()
     .at(-1)
+  useEffect(() => {
+    if (location.hash === "#projects" || location.hash === "#journal") {
+      document.getElementById(location.hash.slice(1))?.scrollIntoView()
+    }
+  }, [])
   function select(k) {
     setFilter(k)
-    document.getElementById("journal").scrollIntoView({ block: "nearest" })
+    requestAnimationFrame(() => document.getElementById("journal").scrollIntoView({ block: "start" }))
   }
   function choose(i) {
     setIdx(i)
@@ -791,9 +812,10 @@ function App() {
       <nav>
         <div>
           <b>
-            <Layers size={23} /> ArchReview
+            <GitPullRequest size={22} /> ArchReview
           </b>
           <span>Мониторинг</span>
+          {rows.every(r => r.source) && <a href="./index.html">Отчёт</a>}
           <button onClick={() => setModal("guide")}>
             <BookOpen size={16} /> Методика
           </button>
@@ -805,14 +827,17 @@ function App() {
       <main>
         <div className="head">
           <div>
-            <h1>Качество ревью</h1>
+            <h1>Архитектурное ревью</h1>
+            {rows.every(r => r.source) &&
+              <p><b>{m.cases} реальных PR</b> из {new Set(rows.map(r => r.started.case.repository)).size} проектов с открытым кодом на GitHub</p>}
+          </div>
+          <div className="period">
             <span>
               {time(rows[0].started.at, true)} —{" "}
-              {time(end, end.slice(0, 10) !== rows[0].started.at.slice(0, 10))} МСК · Кейсы {m.cases} ·
-              Попытки {m.attempts}
+              {time(end, end.slice(0, 10) !== rows[0].started.at.slice(0, 10))} МСК
             </span>
           </div>
-          <label>
+          {series.length > 1 && <label>
             <Activity size={17} />
             <select value={idx} aria-label="Серия" onChange={(e) => choose(+e.target.value)}>
               {series.map((item, i) => (
@@ -821,14 +846,9 @@ function App() {
                 </option>
               ))}
             </select>
-          </label>
+          </label>}
         </div>
-        {rows.every(r => r.source) ? (
-          <p>
-            <b>Все кейсы — реальные PR из {new Set(rows.map(r => r.started.case.repository)).size} open-source репозиториев GitHub.</b>{" "}
-            Ссылки на PR и проверенные изменения есть в каждой записи журнала. Разметка предварительная.
-          </p>
-        ) : <p>
+        {!rows.every(r => r.source) && <p>
           {m.series.scoring === "direction" ? "Репозиториев · " + new Set(rows.map(r => r.started.case.repository)).size : title(s)} ·{" "}
           {s.rows.every((r) => r.started.case.project_skill === null)
             ? "Исходные PR"
@@ -849,7 +869,7 @@ function App() {
             <article>
               <h1>Как читать отчёт</h1>
               {m.series.scoring === "direction" ? <>
-                <p>Каждый PR проверяется один раз. В эталоне introduced_violation означает новое нарушение,
+                <p>Каждый PR проверяется один раз. Лимит агента — {m.series.timeout_s - 60} секунд, контейнера — {m.series.timeout_s} секунд. В эталоне introduced_violation означает новое нарушение,
                 fixed — исправление, preserved — сохранение правила. Для двух последних ожидаем no_findings.</p>
                 <h2>Качество</h2>
                 <p>Доля совпадений считается по всем запущенным PR. Сигнал — любое замечание на PR с новым нарушением.
@@ -889,8 +909,8 @@ function App() {
                 через AACT. Сравнение разных проектов не измеряет эффект версии.
               </p>}
               <p>
-                Кнопка JSONL выгружает события выбранной серии. В archbench доступны повторные расчёты через{" "}
-                <code>archbench product --report --journal файл.jsonl</code>.
+                Кнопка JSONL выгружает журнал. Свяжите события по <code>attempt_id</code>.
+                В отчёте приведены формулы и пример проверки.
               </p>
             </article>
           ) : (

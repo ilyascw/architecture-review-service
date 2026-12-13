@@ -8,13 +8,13 @@
     "Segoe UI",
     Arial,
     sans-serif;
-  color: #17243b;
-  background: #f5f7fa;
-  --muted: #586980;
-  --blue: #3156cf;
-  --border: #dfe5ec;
+  color: #182624;
+  background: #fafbf9;
+  --muted: #576762;
+  --blue: #006956;
+  --border: #d7dfdb;
   --green: #08755f;
-  --bad: #ac430b;
+  --bad: #ad3e1a;
   font-variant-numeric: tabular-nums;
 }
 body,
@@ -46,8 +46,7 @@ nav b,
 .flex,
 .head,
 label,
-.note,
-.kpis section div {
+ .legend {
   display: flex;
   gap: 8px;
   align-items: center;
@@ -58,20 +57,21 @@ nav {
 }
 nav div,
 main {
-  width: min(1184px, 94%);
+  width: min(1160px, 92%);
   margin: auto;
 }
 nav div {
-  height: 60px;
+  height: 56px;
   gap: 24px;
 }
 nav b {
   font-size: 18px;
   letter-spacing: -0.6px;
 }
+nav a {text-decoration:none;color:inherit}
+nav a:hover {text-decoration:underline}
 nav b svg,
-label svg,
-.kpis svg {
+label svg {
   color: var(--blue);
 }
 nav span {
@@ -83,7 +83,7 @@ main {
   padding: 28px 0;
 }
 h1 {
-  font-size: 30px;
+  font-size: 34px;
   letter-spacing: -1px;
   line-height: 1.3;
   margin-bottom: 5px;
@@ -113,7 +113,7 @@ label,
 .toggle {
   border: 1px solid #d4dce5;
   background: white;
-  border-radius: 9px;
+  border-radius: 6px;
   padding: 0 12px;
   max-width: 100%;
 }
@@ -122,146 +122,63 @@ select {
   min-width: 0;
   font-weight: 500;
 }
-section,
-main > details {
-  background: white;
-  padding: 20px 22px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  box-shadow: 0 2px 3px #27344904;
-  min-width: 0;
-}
-.kpis,
-.panels {
-  display: grid;
-  gap: 16px;
-  margin: 20px 0;
-}
+section, main > details { min-width:0 }
+main > details { padding:16px 0; border-block:1px solid var(--border) }
+.head {align-items:baseline; flex-wrap:wrap}
+.head p {font-size:16px;margin:0}
+.head b,.agreement b {color:#162f29}
+.period {font-size:14px}
+.kpis, .panels {display:grid}
 .kpis {
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns:repeat(4,1fr);
+  margin-top:26px;
+  padding:22px 0;
+  border-top:2px solid #233a34;
 }
-.kpis section div {
-  font-weight: 500;
-}
-.kpis strong {
-  display: block;
-  font-size: 34px;
-  letter-spacing: -1.4px;
-  margin: 7px 0 1px;
-}
-.kpis section:first-child {
-  background: #203976;
-  color: white;
-  border-color: #203976;
-}
-.kpis section:first-child :is(span, svg) {
-  color: #dce6ff;
-}
-.kpis span,
-nav button,
-.note,
-.chart .flex span,
-p,
-footer,
-nav span {
-  font-size: 13px;
-}
-.panels {
-  grid-template-columns: 1.7fr 1fr;
-}
-.chart {
-  display: flex;
-  flex-direction: column;
-}
-.agreement {
-  display: flex;
-  align-items: baseline;
-  gap: 8px 24px;
-  flex-wrap: wrap;
-  padding-block: 14px;
-}
-.agreement p {
-  font-size: 13px;
-}
-.plot-scroll {
-  display: flex;
-  overflow-x: auto;
-  flex: 1;
-}
-.plot {
-  display: flex;
-  flex: 1;
-  min-height: 156px;
-  margin: 36px 12px 82px 32px;
-  position: relative;
-}
-.line {
-  position: absolute;
-  width: 100%;
-  border-bottom: 1px dashed var(--border);
-}
-.line span {
-  position: absolute;
-  right: 101%;
-  top: -9px;
-  font-size: 12px;
-}
-.plot button {
-  position: relative;
-  flex: 1;
-  justify-content: center;
-  align-items: flex-end;
-  min-width: 0;
-}
-.plot i,
-.breakdown i,
-.event i {
-  background: #6583e4;
-  display: block;
-}
-.plot i {
-  position: relative;
-  width: 55%;
-  max-width: 58px;
-  border-radius: 5px 5px 0 0;
-  font-style: normal;
-}
-.plot button:hover {
-  background: #3156cf0c;
-}
-.plot button:hover i,
-.plot .peak {
-  background: #254bbf;
-}
-.plot .red {
-  background: #c65a23;
-}
-.plot b,
-.plot small {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: 12px;
-}
-.plot b {
-  top: -21px;
-  font-weight: 550;
-}
-.plot small {
-  bottom: -12px;
-  transform-origin: right center;
-  transform: translateX(-100%) rotate(-65deg);
-  white-space: nowrap;
-  color: var(--muted);
-}
-.note {
-  margin-top: auto;
-}
+.kpis > div {padding-inline:26px;border-left:1px solid var(--border)}
+.kpis > div:first-child {border:none;padding-left:0}
+.kpis > div:last-child {padding-right:0}
+.kpis strong {display:block;font-size:42px;font-weight:600;letter-spacing:-1.6px;line-height:1.35}
+.kpis > div:first-child strong {color:var(--blue)}
+.kpis span {font-size:15px;font-weight:550;color:inherit}
+.kpis small, .plot-info, .journal-help, footer {color:var(--muted);font-size:13px}
+.agreement {background:#e5f1eb;padding:12px 18px;border-left:3px solid #18816e}
+.agreement p,.agreement span {font-size:14px;color:#24483c;margin:0}
+.agreement span {margin-left:16px}
+.panels {grid-template-columns:minmax(0,2fr) minmax(305px,1fr);margin:32px 0 26px}
+.durations {padding-right:36px}
+.failures {border-left:1px solid var(--border);padding-left:34px}
+.panels h2, #journal h2 {font-size:20px;letter-spacing:-.5px}
+.panels .flex span {font-size:13px}
+.plot {display:flex;position:relative;height:161px;margin:29px 6px 34px 49px}
+.line {position:absolute;width:100%;border-bottom:1px dashed #c8d1cd}
+.line span {position:absolute;right:calc(100% + 9px);top:-9px;font-size:12px;white-space:nowrap}
+.plot button {position:relative;flex:1;justify-content:center;align-items:end;min-width:0}
+.plot button:is(:focus-visible,:hover) {background:#dae4df}
+.plot i {width:73%;min-height:4px;max-width:52px;border-radius:2px 2px 0 0}
+.plot button:is(:focus-visible,:hover) i {background:#122c28}
+.plot small {position:absolute;top:calc(100% + 6px);font-size:12px;color:var(--muted)}
+i.match {background:#168573}
+i.failed {background:#d3633e}
+i.other {background:#8361bf}
+.plot-info {min-height:20px;overflow-wrap:anywhere}
+.legend {gap:23px;margin-top:12px}
+.legend i {height:10px;width:10px;border-radius:2px}
+.legend button {font-size:14px;gap:6px}
+.legend button:hover,.reason:hover {text-decoration:underline}
+.failure-total,.reason {width:100%;align-items:center}
+.failure-total {margin:10px 0 6px}
+.failure-total b {font-size:35px;letter-spacing:-1px;color:var(--bad);margin-right:6px}
+.failure-total svg,.reason b {margin-left:auto}
+.reason {position:relative;padding:16px 0 12px;border-bottom:3px solid #e7ebe9}
+.reason i {position:absolute;bottom:-3px;height:3px;background:#d3633e}
+.reason svg,.failure-total svg {color:var(--muted)}
+.issues {max-width:740px}
 .issues > button {
   width: 100%;
   text-align: left;
   padding: 11px 0;
-  border-bottom: 1px solid #edf0f4;
+  border-bottom: 1px solid #e0e6e3;
   font-size: 13px;
 }
 .issues > button span {
@@ -308,10 +225,12 @@ p {
 #journal {
   padding: 0;
   overflow: hidden;
+  margin-top: 18px;
+  scroll-margin-top:16px;
 }
 #journal .flex,
 #journal > p {
-  padding: 15px 22px;
+  padding: 12px 0;
 }
 .scroll {
   overflow: auto;
@@ -321,15 +240,16 @@ table {
   text-align: left;
   border-spacing: 0;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: 14px;
 }
+.journal-help {margin-right:auto;margin-left:10px}
 th,
 td {
-  padding: 11px 18px;
-  border-top: 1px solid #edf0f4;
+  padding: 12px 10px;
+  border-top: 1px solid #e0e6e3;
 }
 th {
-  background: #f7f9fc;
+  background: #eff2f0;
   color: var(--muted);
   font-size: 12px;
   font-weight: 550;
@@ -343,7 +263,7 @@ tbody tr {
 }
 tbody tr:hover,
 .toggle.on {
-  background: #edf3ff;
+  background: #ebf5ef;
 }
 .tag {
   color: var(--green);
@@ -360,12 +280,21 @@ tbody tr:hover,
 .error span {
   color: var(--bad);
 }
+.tag.other {color:#684892;background:#f0eafd}
+.tag.failed {color:var(--bad);background:#fce9df}
 .warn,
 .alert {
   background: #fff1e6;
 }
-main > details {
-  margin-top: 16px;
+main > details + details {border-top:none}
+#projects .scroll {margin:16px 0 4px}
+#projects :is(th,td):not(:first-child) {text-align:right}
+#projects :is(th,td):first-child {position:sticky;left:0;background:#fafbf9}
+#journal .flex label {min-width:0;max-width:min(100%,320px)}
+@media(max-width:700px) {
+  #projects :is(th,td):first-child {width:128px;max-width:128px}
+  #projects button {text-align:left;display:block;max-width:120px;overflow:hidden;text-overflow:ellipsis}
+  #projects :is(th,td) {padding:10px 8px}
 }
 summary {
   cursor: pointer;
@@ -504,88 +433,50 @@ article h2 {
 article p {
   font-size: 15px;
 }
-@media (max-width: 940px) {
-  .panels {
-    grid-template-columns: 1fr;
-  }
-  .kpis {
-    grid-template-columns: repeat(2, 1fr);
-  }
-  .head {
-    align-items: flex-start;
-    flex-direction: column;
-  }
+@media (max-width: 960px) {
+  .panels {grid-template-columns:1fr;gap:24px}
+  .durations {padding:0}
+  .failures {border-left:0;padding:20px 0 0;border-top:1px solid var(--border)}
+  .kpis > div {padding-inline:14px}
+  .kpis small {display:block}
+  .kpis strong {font-size:34px}
+  .journal-help {display:none}
+  #journal .flex {flex-wrap:wrap}
+  #journal :is(td,th):nth-child(2),#journal :is(td,th):nth-child(7) {display:none}
 }
-@media (max-width: 600px) {
-  nav div {
-    gap: 12px;
-  }
-  nav b {
-    margin-right: auto;
-    font-size: 16px;
-  }
-  nav span {
-    display: none;
-  }
-  nav button {
-    gap: 3px;
-    font-size: 12px;
-  }
-  h1 {
-    font-size: 25px;
-  }
-  main {
-    padding-top: 16px;
-  }
-  section,
-  main > details,
-  .sheet {
-    padding: 14px;
-  }
-  .kpis,
-  .panels {
-    gap: 9px;
-    margin: 12px 0;
-  }
-  .kpis section div,
-  .kpis span,
-  .head span,
-  .note {
-    font-size: 12px;
-  }
-  .kpis section div {
-    align-items: flex-start;
-    min-height: 35px;
-  }
-  .kpis strong {
-    font-size: 28px;
-    margin: 0;
-  }
-  .kpis svg {
-    display: none;
-  }
-  .plot {
-    margin-left: 22px;
-  }
-  .plot small {
-    font-size: 10px;
-  }
-  .plot b {
-    font-size: 10px;
-  }
-  .flex {
-    flex-wrap: wrap;
-  }
-  #journal .flex {
-    padding: 12px;
-  }
-  .issues > button {
-    font-size: 12px;
-  }
-  th,
-  td {
-    padding: 9px;
-  }
+@media (max-width: 700px) {
+  nav div {gap:14px}
+  nav b {margin-right:auto;font-size:16px}
+  nav span,nav button svg {display:none}
+  nav button,nav a {font-size:13px}
+  h1 {font-size:27px}
+  .head p {font-size:15px}
+  .period {font-size:13px}
+  main {padding-top:18px}
+  .sheet {padding:14px}
+  .kpis {grid-template-columns:1fr 1fr;gap:18px 0;margin-top:16px;padding:16px 0}
+  .kpis > div:nth-child(odd) {padding:0 12px 0 0;border:0}
+  .kpis > div:nth-child(even) {padding:0 0 0 14px}
+  .kpis span {font-size:14px}
+  .kpis small {font-size:12px}
+  .agreement {padding:10px 14px}
+  .legend {gap:12px;flex-wrap:wrap}
+  .legend button {font-size:13px;gap:4px}
+  .panels {margin-top:22px}
+  .panels h2 {font-size:17px}
+  .panels .flex {flex-wrap:wrap}
+  .panels .flex span {font-size:12px}
+  .plot {margin-left:42px;height:140px}
+  .plot-info {font-size:12px}
+  .plot i {border-radius:0}
+  th,td {padding:12px 4px}
+  #journal :is(td,th):nth-child(3), #journal :is(td,th):nth-child(4), #journal :is(td,th):last-child {display:none}
+  #journal table {white-space:normal;font-size:13px}
+  #journal .link {overflow-wrap:anywhere;text-align:left}
+  #journal :is(td,th):nth-child(6) {white-space:nowrap}
+  #journal .flex label {width:100%}
+  #journal select {flex:1}
+  .tag {padding:3px 5px;font-size:11px}
   .stages {
     grid-template-columns: 1fr 1fr;
     gap: 10px;
