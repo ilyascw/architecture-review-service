@@ -8,7 +8,7 @@ import { AgentError, type Ports } from "../src/application/review"
 import { localReview } from "../src/review-local"
 import { analyzePullRequest } from "../src/adapters/review/analyze"
 import { GitSource } from "../src/adapters/review/git-source"
-import { totalUsage } from "../src/adapters/review/opencode"
+import { reviewDiff, totalUsage } from "../src/adapters/review/opencode"
 
 test("project may extend, never replace corporate obligations", () => {
   const corporate = "- CORP-TX [transaction] Preserve atomicity."
@@ -79,4 +79,9 @@ test("tool diagnostics expose safe codes only", () => {
   expect(toolFailure("result_submit_result", "MCP [review:citation] rejected")).toBe("citation")
   expect(toolFailure("result_submit_result", "Invalid arguments")).toBe("invalid_input")
   expect(toolFailure("grep", "secret [review:selection]")).toBe("unclassified")
+})
+
+test("diff keeps edited configuration but hides credential assignments on both sides and in context", () => {
+  const input = " API_KEY_ONE=sample\n-SECRET=old\n+export SERVICE_PASSWORD=new\n+KAFKA_PORT=9092\n"
+  expect(reviewDiff(input)).toBe(" API_KEY_ONE=[redacted]\n-SECRET=[redacted]\n+export SERVICE_PASSWORD=[redacted]\n+KAFKA_PORT=9092\n")
 })
