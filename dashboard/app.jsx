@@ -574,6 +574,17 @@ function Trace({ r, open }) {
           {key(r)} · {r.started.config.service_sha.slice(0, 7)}
         </code>
       </header>
+      {r.source && (
+        <p>
+          <a href={r.source.pr_url} target="_blank" rel="noreferrer">
+            {r.started.case.repository} #{r.source.pr_url.split("/").at(-1)}
+          </a>{" · "}
+          <a href={`https://github.com/${r.started.case.repository}/compare/${r.started.case.base_sha}...${r.started.case.head_sha}`}
+             target="_blank" rel="noreferrer">
+            {r.source.snapshot_kind === "single_parent_commit" ? "Проверенный исторический коммит" : "Проверенные изменения PR"}
+          </a>
+        </p>
+      )}
       {x.error && (
         <p className="alert">
           {x.stage} · {code[x.error] ?? x.error} · {x.error}
@@ -811,13 +822,18 @@ function App() {
             </select>
           </label>
         </div>
-        <p>
+        {rows.every(r => r.source) ? (
+          <p>
+            <b>Все кейсы — реальные PR из {new Set(rows.map(r => r.started.case.repository)).size} open-source репозиториев GitHub.</b>{" "}
+            Ссылки на PR и проверенные изменения есть в каждой записи журнала. Разметка предварительная.
+          </p>
+        ) : <p>
           {m.series.scoring === "direction" ? "Репозиториев · " + new Set(rows.map(r => r.started.case.repository)).size : title(s)} ·{" "}
           {s.rows.every((r) => r.started.case.project_skill === null)
             ? "Исходные PR"
             : "Синтетические изменения"}{" "}
           · {m.provisional ? "Предварительная разметка" : "Разметка проверена"}
-        </p>
+        </p>}
         {series.length > 1 && <History key={idx} choose={choose} />}
         <Summary {...{ s, open: setModal, filter, select }} />
         <footer>
