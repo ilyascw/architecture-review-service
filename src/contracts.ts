@@ -19,10 +19,12 @@ export const reviewRequestSchema = z.strictObject({
 }).refine(({ repository, base_sha, head_sha }) =>
   !/\/\.{1,2}$/.test(repository) && base_sha !== head_sha)
 
-const citationSchema = z.strictObject({
-  path: z.string().min(1).max(400).refine((path) =>
+export const repositoryPath = z.string().min(1).max(400).refine((path) =>
     !/[\\\x00-\x1f]/.test(path) &&
-    path.split("/").every((part) => part && part !== "." && part !== ".." && part !== ".git")),
+    path.split("/").every((part) => part && part !== "." && part !== ".." && part.toLowerCase() !== ".git"))
+
+const citationSchema = z.strictObject({
+  path: repositoryPath,
   line: z.number().int().min(1).max(1_000_000),
   quote: brief.refine((quote) => !/[\r\n]/.test(quote)),
 })

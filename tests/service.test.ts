@@ -189,6 +189,7 @@ test("Git snapshots and MCP validate exact revisions and accept one verdict", as
     const base_sha = git("rev-parse", "HEAD")
     await writeFile(join(root, "architecture.md"), "Use two commits.\n")
     await writeFile(join(root, "docker-compose.yml"), "'include': [external.yml]\n")
+    git("rm", "balance.py")
     git("commit", "-am", "change")
     const head_sha = git("rev-parse", "HEAD")
     const source = new GitSource(root)
@@ -213,7 +214,18 @@ test("Git snapshots and MCP validate exact revisions and accept one verdict", as
       },
     }))
     try {
-      expect((await client.listTools()).tools.map((tool) => tool.name)).toEqual(["submit_result"])
+      expect((await client.listTools()).tools.map((tool) => tool.name)).toEqual(["read_base", "submit_result"])
+      const readBase = (path: string, options = {}) =>
+        client.callTool({ name: "read_base", arguments: { path, ...options } })
+      expect((await readBase("architecture.md")).content).toEqual([{ type: "text", text: "1: Keep the ledger atomic." }])
+      expect((await readBase("balance.py")).content).toEqual([{ type: "text", text: "1: session.commit()" }])
+      expect((await readBase("docker-compose.yml", { offset: 2, limit: 1 })).content)
+        .toEqual([{ type: "text", text: "2:   postgres:" }])
+      for (const path of ["../architecture.md", ".git/config", "/etc/passwd", "link", "absent", "*"]) {
+        expect((await readBase(path)).isError).toBe(true)
+      }
+      expect((await readBase("architecture.md", { revision: head_sha })).isError).toBe(true)
+      expect((await readBase("architecture.md", { limit: 201 })).isError).toBe(true)
       const policy = { path: "architecture.md", line: 1, quote: "Keep the ledger atomic." }
       const finding = { rule: "CORP-TX", policy, change: policy, consequence: "Ledger splits." }
       const args = { selection: { classes: ["transaction"] }, status: "findings" as const, findings: [finding], question: null }
