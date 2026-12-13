@@ -127,7 +127,6 @@ main > details { padding:16px 0; border-block:1px solid var(--border) }
 .head {align-items:baseline; flex-wrap:wrap}
 .head p {font-size:16px;margin:0}
 .head b,.agreement b {color:#162f29}
-.period {font-size:14px}
 .kpis, .panels {display:grid}
 .kpis {
   grid-template-columns:repeat(4,1fr);
@@ -434,7 +433,6 @@ article p {
   nav button,nav a {font-size:13px}
   h1 {font-size:27px}
   .head p {font-size:15px}
-  .period {font-size:13px}
   main {padding-top:18px}
   .sheet {padding:14px}
   .kpis {grid-template-columns:1fr 1fr;gap:18px 0;margin-top:16px;padding:16px 0}
@@ -500,4 +498,125 @@ article p {
 
 main > details > p {
   margin-top: 12px;
+}
+
+.toolbar,.roles,.slices,.resource-title,.ring-row,.coverage,.time-key > div,.token-values > div {
+  display:flex;align-items:center
+}
+.toolbar {margin:22px 0 0;justify-content:space-between;gap:14px}
+.roles {background:#eaf0ec;border-radius:8px;padding:4px}
+.roles button {font-size:14px;font-weight:550;color:#46635a;padding:8px 16px;border-radius:5px}
+.roles button[aria-pressed=true] {background:#135847;color:white}
+.roles button:hover:not([aria-pressed=true]) {background:#dbe9e1}
+.slices {gap:12px;min-width:0}
+.slices label {min-width:0;max-width:310px}
+.slices select {width:100%}
+.slices svg {flex-shrink:0}
+.slices button {font-size:13px}
+.toolbar + .kpis {margin-top:16px;border-top:1px solid var(--border)}
+.resources {margin:18px 0 28px;border-top:1px solid var(--border)}
+.resource-title {justify-content:space-between;gap:6px;flex-wrap:wrap;padding-top:20px}
+.resource-title h2 {font-size:20px;letter-spacing:-.6px}
+.resource-title b {white-space:nowrap;margin-left:10px;color:var(--blue);font-weight:600}
+.resource-title span,.coverage,.resource-note {font-size:13px}
+.rings {display:grid;grid-template-columns:1fr 1fr;margin:18px 0}
+.token-group:first-child {padding-right:36px}
+.token-group + .token-group {border-left:1px solid var(--border);padding-left:36px}
+.token-group h2 {font-size:16px;font-weight:550}
+.token-group b {font-weight:600}
+.token-group .flex b {font-size:18px;letter-spacing:-.25px}
+.ring-row {gap:32px;margin-top:10px}
+.ring {position:relative;width:134px;flex-shrink:0}
+.ring svg {width:100%;display:block;transform:rotate(-90deg);fill:none;stroke-width:10}
+.ring > div {position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.ring strong {font-size:25px;letter-spacing:-1px;font-weight:600}
+.ring small {color:var(--muted);font-size:12px}
+.token-values {flex:1}
+.token-values > div,.time-key > div {gap:8px;color:var(--muted)}
+.token-values > div {padding:8px 0}
+.token-values > div + div {border-top:1px solid #e3e9e6}
+.token-values i,.time-key i {width:10px;height:10px;border-radius:2px;flex:none}
+.token-values b,.time-key b {margin-left:auto;color:#1a3028;white-space:nowrap;font-weight:600}
+.coverage {gap:8px 24px;flex-wrap:wrap;border-bottom:1px solid var(--border);padding:0 0 15px}
+.coverage:empty {padding:0}
+.time-strip {display:flex;height:10px;margin:15px 0;border-radius:3px;overflow:hidden}
+.time-key {display:grid;grid-template-columns:1.3fr 1fr 1.05fr;gap:36px}
+.time-key span {font-size:12px}
+.timeplot {position:relative;display:flex;margin:28px 0 12px 64px;height:118px}
+.timeplot button {flex:1;min-width:0;align-items:center;flex-direction:column-reverse;gap:0;position:relative}
+.timeplot button:hover,.timeplot button:focus-visible {background:#e4efeb}
+.timeplot button i {width:76%;max-width:46px}
+.timeplot button i:only-child {min-height:2px}
+.timeplot button:hover i {filter:brightness(.75)}
+.resource-note {color:var(--muted);line-height:1.55;max-width:96ch}
+.mini {margin:0 0 22px;padding-bottom:15px;border-bottom:1px solid var(--border)}
+.mini .resource-title {padding-top:14px}
+.mini .resource-title h2 {font-size:16px}
+.mini .rings {margin:8px 0 14px}
+.mini .ring {width:88px}
+@media (min-width:901px) {.mini .token-values > div {flex-wrap:wrap}}
+.mini .ring strong {font-size:18px}
+.mini .ring small {font-size:9px}
+.mini .ring-row {gap:15px}
+.mini .token-group:first-child {padding-right:16px}
+.mini .token-group + .token-group {padding-left:16px}
+.mini .token-values > div,.mini .time-key > div {font-size:12px;padding:5px 0;gap:5px}
+.mini .token-group .flex :is(h2,b) {font-size:14px}
+.mini .time-key {display:block}
+.mini .time-strip {margin:8px 0}
+.mini .resource-note {font-size:12px}
+.tool-chart button {display:grid;width:100%;grid-template-columns:184px 1fr 80px;gap:18px;padding:9px 0;text-align:left}
+.tool-chart .flex {margin-bottom:14px}
+.tool-chart button b {text-align:right}
+.tool-chart button div {background:#dce8e2;border-radius:3px;overflow:hidden;height:10px}
+.tool-chart button i {display:block;height:100%;background:#ce6744}
+.tool-chart button:enabled:hover span {text-decoration:underline}
+.tool-chart button:disabled {cursor:default}
+.tool-chart p {margin-top:12px}
+@media(max-width:1100px){
+  .ring-row {gap:18px}
+  .ring {width:120px}
+  .token-group:first-child {padding-right:22px}
+  .token-group + .token-group {padding-left:22px}
+  .time-key {display:block}
+  .time-key > div {padding:4px 0}
+}
+@media(max-width:900px){
+  .toolbar {flex-wrap:wrap}
+  .roles button {padding:8px 11px}
+  .rings {gap:20px;grid-template-columns:1fr}
+  .token-group:first-child,.mini .token-group:first-child {padding:0}
+  .token-group + .token-group,.mini .token-group + .token-group {border:none;padding:0}
+  .ring-row {gap:30px}
+  .slices label {max-width:255px}
+}
+@media(max-width:700px){
+  .toolbar {margin-top:16px;gap:10px}
+  .roles,.slices {width:100%}
+  .roles button {flex:auto;justify-content:center;white-space:nowrap;font-size:13px;padding:8px 4px}
+  .roles svg {display:none}
+  .slices label {flex:1;max-width:100%}
+  .ring {width:100px}
+  .ring strong {font-size:20px}
+  .ring small {font-size:10px}
+  .ring-row {gap:14px}
+  .resources {margin:12px 0 20px}
+  .resource-title {padding-top:14px;align-items:flex-start;flex-direction:column;gap:3px}
+  .resource-title h2 {font-size:17px}
+  .rings {margin:12px 0 15px;gap:16px}
+  .token-values > div,.time-key > div {font-size:13px;gap:6px;padding:6px 0}
+  .token-group .flex :is(h2,b) {font-size:15px}
+  .coverage {display:grid;gap:2px}
+  .timeplot {margin-left:57px}
+  .timeplot button i {width:80%}
+  .time-key > div {font-size:12px}
+  .tool-chart button {grid-template-columns:117px 1fr 60px;font-size:12px;gap:10px}
+  .mini .ring-row {gap:10px}
+}
+@media(max-width:370px){
+  .roles button {font-size:12px}
+  .ring {width:86px}
+  .ring small {font-size:9px}
+  .ring-row {gap:9px}
+  .token-values > div {font-size:12px}
 }

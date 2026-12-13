@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from "react"
+import { Resources, ToolChart } from "./Resources"
 import { createRoot } from "react-dom/client"
 import {
   GitPullRequest,
@@ -6,6 +7,9 @@ import {
   X,
   ChevronRight,
   Activity,
+  ChartNoAxesColumn,
+  Cpu,
+  Timer,
   ListFilter,
   BookOpen,
   CircleQuestionMark,
@@ -382,7 +386,44 @@ function ToolErrors({ rows, select }) {
   )
 }
 
-function Summary({ s, open, filter, select, view, changeView }) {
+function SlicePicker({ source, slice, change }) {
+  const groups = {repository:"Проект", direction:"Тип изменения по эталону", outcome:"Итог", failure:"Причина сбоя"}
+  const labels = {fixed:"Исправление", preserved:"Правило сохранено", introduced_violation:"Новое нарушение",
+    match:"Верно", other:"Расхождение", failed:"Сбой"}
+  return source.slices.length > 0 && <div className="slices">
+    {slice && <button className="link" onClick={() => change("")}>Сбросить <X size={14}/></button>}
+    <label>
+      <ListFilter size={16}/>
+      <select value={slice} aria-label="Срез данных" onChange={e => change(e.target.value)}>
+        <option value="">Все проверки · {source.rows.length}</option>
+        {Object.entries(groups).map(([field,title]) => {
+          const items = source.slices.filter(item => item.dimension === field)
+          return items.length > 0 && <optgroup key={field} label={title}>
+            {items.map(({ value, indices }) => <option key={value} value={field + ":" + value}>
+              {field === "failure" ? failureInfo(source,value)[0] : labels[value] ?? value} · {indices.length}
+            </option>)}
+          </optgroup>
+        })}
+      </select>
+    </label>
+  </div>
+}
+
+function Engineering({ s }) {
+  const { rows, stats: m } = s
+  const steps = rows.flatMap(r => result(r).trace ?? []).filter(t => t.tool === "sdk" && t.status === "step.ended")
+  const totals = Object.values(m.tools)
+  const calls = totals.reduce((sum, t) => sum + t.denominator, 0)
+  const failed = totals.reduce((sum, t) => sum + t.denominator - t.numerator, 0)
+  return <div className="kpis">
+    <div><span>Шаги модели</span><strong>{num(steps.length)}</strong><small>Завершено по данным SDK</small></div>
+    <div><span>Ошибки вызовов</span><strong>{calls ? num(100*failed/calls)+"%" : "—"}</strong><small>{failed} / {num(calls)} вызовов</small></div>
+    <div><span>Вызовов на ревью</span><strong>{num(m.calls_per_review,2)}</strong><small>В среднем по полным ревью с ответом</small></div>
+    <div><span>Повтор отправки</span><strong>{rows.filter(repeated).length}</strong><small>Из {rows.length} проверок</small></div>
+  </div>
+}
+
+function Summary({ s, open, filter, select, view, changeView, role, wallMs }) {
   const { stats: m, rows } = s
   const direction = m.series.scoring === "direction"
   const detection = direction ? m.positive_alerts : m.detection
@@ -391,6 +432,7 @@ function Summary({ s, open, filter, select, view, changeView }) {
   const corporateOnly = rows.every((r) => r.started.case.project_skill === null)
   return (
     <>
+      {role === "product" && <>
       <div className="kpis">
         <div>
           <span>{direction ? "Верные ответы" : "Точное совпадение"}</span>
@@ -400,22 +442,22 @@ function Summary({ s, open, filter, select, view, changeView }) {
         <div>
           <span>{direction ? "Сигнал о нарушении" : "Обнаружены нарушения"}</span>
           <strong>{hasGrades(s) ? rate(detection) : "—"}</strong>
-          <small>{hasGrades(s) ? ratio(detection) + (direction ? " PR с нарушением" : " · цель 100%") : "Нет оценок"}</small>
+          <small>{!hasGrades(s) ? "Нет оценок" : detection.denominator ? ratio(detection) + (direction ? " PR с нарушением" : " · цель 100%") : "В срезе нет PR с нарушением"}</small>
         </div>
         <div>
           <span>Ложные тревоги</span>
           <strong>{rate(m.false_alarm)}</strong>
-          <small>{ratio(m.false_alarm)} ответов на PR без нарушений</small>
+          <small>{m.false_alarm.denominator ? ratio(m.false_alarm) + " ответов на PR без нарушений" : "Нет ответов на PR без нарушений"}</small>
         </div>
         <div>
           <span>Медиана времени</span>
           <strong>{m.median_seconds.total == null ? "—" : num(m.median_seconds.total) + " с"}</strong>
-          <small>По ревью с ответом агента</small>
+          <small>{m.median_seconds.total == null ? "Нет полных ревью с ответом" : "По ревью с ответом агента"}</small>
         </div>
       </div>
       <section className="agreement">
         {direction ? (
-          <p>Ответ получен по <b>{decided.length} из {rows.length} PR ({num(100 * decided.length / rows.length)}%)</b>. В {decided.filter(r => r.evaluated?.correct).length} случаях агент верно определил, появилось ли нарушение. Причину проверяет архитектор.</p>
+          <p>Ответ получен по <b>{decided.length} из {rows.length} PR ({num(100 * decided.length / rows.length)}%)</b>. {decided.length ? <>Совпадений с эталоном по наличию нарушения — {decided.filter(r => r.evaluated?.correct).length}. Причину проверяет архитектор.</> : "У архитектора нет подсказки агента для этих PR."}</p>
         ) : <><b>Совпал вердикт · {hasGrades(s) ? ratio(m.verdict_agreement) : "—"}</b>
         <span>Сигнал на кейсах с нарушением · {hasGrades(s) ? ratio(m.positive_alerts) : "—"}</span></>}
         <Comparison s={s} />
@@ -427,8 +469,12 @@ function Summary({ s, open, filter, select, view, changeView }) {
           </p>
         )}
       </section>
+      </>}
+      {role === "engineering" && <Engineering s={s}/>}
+      {role === "usage" ? <Resources rows={rows} open={open} wallMs={wallMs}/> :
       <div className="panels">
         <div className="durations">
+          {role === "engineering" ? <ToolChart stats={m} select={select} label={label}/> : <>
           <Latency key={m.series.series} rows={rows} open={open} />
           <div className="legend">
             {[["match", "Верно"], ["other", direction ? "Расхождение" : "Прочие"], ["failed", "Сбой"]].map(([k, name]) => (
@@ -437,6 +483,7 @@ function Summary({ s, open, filter, select, view, changeView }) {
               </button>
             ))}
           </div>
+          </>}
         </div>
         <section className="failures">
           <div className="flex">
@@ -456,18 +503,19 @@ function Summary({ s, open, filter, select, view, changeView }) {
               <i style={{width: 100 * v / failed.length + "%"}}/>
             </button>
           ))}
+          {!failed.length && <p>В этом срезе сбоев нет.</p>}
         </section>
-      </div>
+      </div>}
       <div className="views" role="group" aria-label="Разделы дашборда">
         <button aria-pressed={view === "journal"} onClick={() => changeView("journal")}>Журнал</button>
         {direction && <button aria-pressed={view === "projects"} onClick={() => changeView("projects")}>Проекты</button>}
         <button aria-pressed={view === "tools"} onClick={() => changeView("tools")}>Инструменты</button>
-        <button aria-pressed={view === "usage"} onClick={() => changeView("usage")}>Нагрузка</button>
+        <button aria-pressed={view === "details"} onClick={() => changeView("details")}>Сводка</button>
       </div>
       {view === "projects" && <Projects rows={rows} select={select} />}
       {view === "tools" && <ToolErrors rows={rows} select={select} />}
       {view === "journal" && <Journal {...{ s, filter, select, open }} />}
-      {view === "usage" && <section className="usage">
+      {view === "details" && <section className="usage">
         <h2>Отбор, нагрузка и стоимость</h2>
         <div className="details">
           <p>
@@ -484,13 +532,6 @@ function Summary({ s, open, filter, select, view, changeView }) {
             {Object.entries(m.tools)
               .map(([k, v]) => label(k) + " " + ratio(v))
               .join(" · ")}
-          </p>
-          <p>
-            Токены по доступным записям ·{" "}
-            {["input", "output", "reasoning", "cacheRead"]
-              .map((k) => k + " " + num(rows.reduce((n, r) => n + (result(r).usage?.tokens?.[k] ?? 0), 0)))
-              .join(" · ")}{" "}
-            · покрытие {rows.filter((r) => result(r).usage?.tokens).length}/{rows.length}
           </p>
           <p>
             Оценка SDK за {direction ? "совпадение направления" : "верное решение"}{" "}
@@ -682,6 +723,7 @@ function Trace({ s, r, open }) {
           </div>
         ))}
       </div>
+      <Resources rows={[r]} compact/>
       {peers.length > 0 && (
         <details className="peers">
           <summary>Тот же вход в других запусках · {peers.length}</summary>
@@ -724,7 +766,7 @@ function Trace({ s, r, open }) {
           </details>
         ))}
         <details>
-          <summary>Эталон, версии и расход токенов</summary>
+          <summary>Эталон и версии</summary>
           <div className="details">
             <p>
               Эталон ·{" "}
@@ -742,13 +784,6 @@ function Trace({ s, r, open }) {
             <p>
               Корпоративные правила {x.versions?.corporate?.slice(0, 8) ?? "—"} · Проектные{" "}
               {x.versions?.project?.slice(0, 8) ?? "—"}
-            </p>
-            <p>
-              {x.usage?.tokens
-                ? Object.entries(x.usage.tokens)
-                    .map(([k, v]) => k + " " + num(v))
-                    .join(" · ")
-                : "Нет данных о токенах"}
             </p>
             {x.aact?.map((a) => (
               <p key={a.source}>
@@ -852,13 +887,16 @@ function App() {
     [view, setView] = useState(() => {
       const name = location.hash.slice(1)
       if (name === "projects" && series[0].stats.series.scoring === "direction") return name
-      return ["tools", "usage"].includes(name) ? name : "journal"
+      return ["tools", "details"].includes(name) ? name : "journal"
     }),
+    [role, setRole] = useState(["#usage","#engineering"].includes(location.hash) ? location.hash.slice(1) : "product"),
+    [slice, setSlice] = useState(""),
     [filter, setFilter] = useState("all"),
     [modal, setModal] = useState(null)
-  const s = series[idx],
-    m = s.stats,
-    rows = s.rows
+  const source = series[idx]
+  const cut = source.slices.find(c => c.dimension + ":" + c.value === slice)
+  const s = cut ? { stats: cut.stats, rows: cut.indices.map(i => source.rows[i]), limits:source.limits } : source
+  const { stats:m, rows } = source
   const end = rows
     .flatMap((r) => [r.started.at, r.terminal?.at, r.evaluated?.at])
     .filter(Boolean)
@@ -878,7 +916,16 @@ function App() {
     changeView("journal")
     requestAnimationFrame(() => document.querySelector(".views").scrollIntoView())
   }
+  function changeRole(name) {
+    setRole(name)
+    history.replaceState(null, "", "#" + name)
+  }
+  function changeSlice(name) {
+    setSlice(name)
+    setFilter("all")
+  }
   function choose(i) {
+    setSlice("")
     changeView("journal")
     setIdx(i)
     setFilter("all")
@@ -907,12 +954,6 @@ function App() {
             {rows.every(r => r.source) &&
               <p><b>{m.cases} реальных PR</b> из {new Set(rows.map(r => r.started.case.repository)).size} проектов с открытым кодом на GitHub</p>}
           </div>
-          <div className="period">
-            <span>
-              {time(rows[0].started.at, true)} —{" "}
-              {time(end, end.slice(0, 10) !== rows[0].started.at.slice(0, 10))} МСК
-            </span>
-          </div>
           {series.length > 1 && <label>
             <Activity size={17} />
             <select value={idx} aria-label="Серия" onChange={(e) => choose(+e.target.value)}>
@@ -932,7 +973,16 @@ function App() {
           · {m.provisional ? "Предварительная разметка" : "Разметка проверена"}
         </p>}
         {series.length > 1 && <History key={idx} choose={choose} />}
-        <Summary {...{ s, open: setModal, filter, select, view, changeView }} />
+        <div className="toolbar">
+          <div className="roles" role="group" aria-label="Показатели">
+            <button aria-pressed={role === "product"} onClick={() => changeRole("product")}><ChartNoAxesColumn size={16}/>Продукт</button>
+            <button aria-pressed={role === "engineering"} onClick={() => changeRole("engineering")}><Cpu size={16}/>Инженер</button>
+            <button aria-pressed={role === "usage"} onClick={() => changeRole("usage")}><Timer size={16}/>Токены и время</button>
+          </div>
+          <SlicePicker source={source} slice={slice} change={changeSlice}/>
+        </div>
+        <Summary key={idx + ":" + slice} wallMs={cut ? null : Date.parse(end) - Date.parse(rows[0].started.at)}
+          {...{ s, open: setModal, filter, select, view, changeView, role }} />
         <footer>
           {m.series.model} · {m.series.series} ·{" "}
           {m.provisional ? "Предварительная разметка" : "Разметка проверена"} · Последнее событие{" "}
@@ -971,6 +1021,14 @@ function App() {
                 Запрос контекста, пропуск и сбой не дают совпадения.
               </p>
               </>}
+              <h2>Срезы и ресурсы</h2>
+              <p>Выбор среза меняет графики, показатели и журнал. Фильтр внутри журнала меняет только его строки.
+                JSONL всегда содержит текущую серию целиком. Доли по исходам нужны для диагностики.
+                Для оценки качества выберите все проверки либо отдельный проект или тип изменения.</p>
+              <p>Вход складывается из чтения из кеша, записи в кеш и остальных входных токенов.
+                Выход включает ответ модели и рассуждения. Учитываем только записанные токены.
+                Сумма времени ревью включает одновременно выполнявшиеся проверки. В SDK нет сохранённой
+                границы последнего токена, поэтому время работы модели известно приблизительно.</p>
               <h2>Время и ошибки</h2>
               <p>
                 Медиана по успешным полным ревью, без подготовки репозитория. График показывает все попытки.
