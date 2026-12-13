@@ -156,14 +156,18 @@ test("routing sends transaction boundaries and uncertain code to full review", (
 test("the public trace keeps observable action metadata and omits private inputs", () => {
   const work = "/tmp/review"
   expect(toolTrace(work, "read", "completed", {
-    path: "/tmp/review/head/src/balance.py", offset: 60, limit: 25,
-  })).toEqual({ tool: "read", status: "completed", path: "head/src/balance.py", offset: 60, limit: 25 })
+    path: "/tmp/review/src/balance.py", offset: 60, limit: 25,
+  })).toEqual({ tool: "read", status: "completed", path: "src/balance.py", offset: 60, limit: 25 })
   expect(toolTrace(work, "grep", "completed", {
     path: "base", pattern: "balance_transactions|UnitOfWork",
   })).toEqual({ tool: "grep", status: "completed", path: "base", query: "balance_transactions|UnitOfWork" })
   expect(JSON.stringify(toolTrace(work, "grep", "error", {
     path: "/etc/private", pattern: "api_key=private-test-value",
   }))).toBe('{"tool":"grep","status":"error"}')
+  expect(toolTrace(work, "result_read_base", "completed", {
+    path: "docs/adr.md", offset: 3, limit: 4,
+  })).toEqual({ tool: "result_read_base", status: "completed", path: "docs/adr.md", offset: 3, limit: 4 })
+  expect(toolTrace(work, "result_read_base", "error", { path: "../secret" }).path).toBeUndefined()
   expect(toolTrace(work, "result_submit_result", "completed", {
     notes: "internal text",
   })).toEqual({ tool: "result_submit_result", status: "completed" })
@@ -193,8 +197,10 @@ test("Git snapshots and MCP validate exact revisions and accept one verdict", as
     git("commit", "-am", "change")
     const head_sha = git("rev-parse", "HEAD")
     const source = new GitSource(root)
-    await source.materialize(base_sha, join(root, "snapshot"))
-    expect(await Bun.file(join(root, "snapshot", "architecture.md")).text()).toBe("Keep the ledger atomic.\n")
+    await source.materialize(head_sha, join(root, "snapshot"))
+    expect(await Bun.file(join(root, "snapshot", "balance.py")).exists()).toBe(false)
+    expect(await source.diff({ base_sha, head_sha })).toContain("-session.commit()")
+    expect(await Bun.file(join(root, "snapshot", "architecture.md")).text()).toBe("Use two commits.\n")
     expect(await Bun.file(join(root, "snapshot", "link")).exists()).toBe(false)
     const aactDirectory = await mkdtemp(join(root, "aact-"))
     expect(await checkArchitecture(source, base_sha, aactDirectory)).toEqual([

@@ -4,7 +4,7 @@ import type { TraceEvent } from "../../contracts"
 function publicPath(work: string, value: unknown): string | undefined {
   if (typeof value !== "string" || /[\x00-\x1f\x7f]/.test(value)) return
   const path = relative(work, resolve(work, value)).split(sep).join("/") || "."
-  if (path !== "." && path !== "diff.txt" && !/^(?:base|head)(?:\/|$)/.test(path)) return
+  if (path === ".." || path.startsWith("../")) return
   if (path.length <= 240) return path
 }
 
@@ -23,6 +23,7 @@ export function toolTrace(
   const event: TraceEvent = { tool, status }
   if (typeof input === "string") return event
   switch (tool) {
+    case "result_read_base":
     case "read":
       event.path = publicPath(work, input.path)
       if (typeof input.offset === "number" && Number.isSafeInteger(input.offset) && input.offset >= 0) {
