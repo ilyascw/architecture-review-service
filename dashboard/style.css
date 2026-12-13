@@ -173,11 +173,26 @@ nav span {
   display: flex;
   flex-direction: column;
 }
+.agreement {
+  display: flex;
+  align-items: baseline;
+  gap: 8px 24px;
+  flex-wrap: wrap;
+  padding-block: 14px;
+}
+.agreement p {
+  font-size: 13px;
+}
+.plot-scroll {
+  display: flex;
+  overflow-x: auto;
+  flex: 1;
+}
 .plot {
   display: flex;
   flex: 1;
   min-height: 156px;
-  margin: 36px 0 42px 32px;
+  margin: 36px 12px 82px 32px;
   position: relative;
 }
 .line {
@@ -233,7 +248,9 @@ nav span {
   font-weight: 550;
 }
 .plot small {
-  bottom: -24px;
+  bottom: -12px;
+  transform-origin: right center;
+  transform: translateX(-100%) rotate(-65deg);
   white-space: nowrap;
   color: var(--muted);
 }
@@ -549,12 +566,9 @@ article p {
   }
   .plot {
     margin-left: 22px;
-    margin-bottom: 56px;
   }
   .plot small {
     font-size: 10px;
-    transform: translateX(-50%) rotate(-58deg);
-    bottom: -31px;
   }
   .plot b {
     font-size: 10px;

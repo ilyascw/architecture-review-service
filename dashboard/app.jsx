@@ -36,7 +36,13 @@ const verdict = {
   skipped: "Пропуск",
   failed: "Сбой",
 }
-const names = { unitkeeper: "UnitKeeper", "pingtower-infra": "PingTower" }
+const names = {
+  unitkeeper: "UnitKeeper",
+  "pingtower-infra": "PingTower",
+  "microservices-demo": "Online Boutique",
+  "opentelemetry-demo": "OpenTelemetry",
+  planx: "PlanX",
+}
 const code = {
   duplicate_class: "Дубль класса",
   mixed_mechanical: "Смешение классов",
@@ -72,16 +78,52 @@ const status = (r) =>
   result(r).error
     ? "Сбой"
     : !r.terminal
-      ? "В работе"
+      ? "Без завершения"
       : !r.evaluated
         ? "Без оценки"
         : r.evaluated.correct
           ? "Верно"
           : "Проверить"
-const title = (s) => names[s.rows[0].started.case.repository] ?? s.rows[0].started.case.repository
-const version = (s) => s.stats.series.service_sha.slice(0, 7)
+const title = (s) =>
+  [...new Set(s.rows.map((r) => r.started.case.repository))].map((repo) => names[repo] ?? repo).join(" + ")
+const cohort = (s) => {
+  const name = s.stats.series.series
+  if (name.startsWith("pilot")) return "Пилот"
+  if (name.startsWith("control-")) return "Контроль · знакомые кейсы"
+  if (name.startsWith("real-")) return "Реальные PR"
+  if (name.startsWith("retry-control")) return "Продолжение контроля"
+  if (name.startsWith("retry-")) return "Перепроверка"
+  return title(s)
+}
 const repeated = (r) => tools(r).filter((t) => t.tool === "result_submit_result").length > 1
 const hasGrades = (s) => s.rows.some((r) => r.started.attempt === 1 && r.evaluated)
+const sameInput = (a, b) =>
+  id(a) === id(b) &&
+  a.started.case.input_sha256 === b.started.case.input_sha256 &&
+  a.started.case.gold_sha256 === b.started.case.gold_sha256
+
+function Comparison({ s }) {
+  const earlier = series
+    .filter((other) => other !== s && !other.stats.series.series.startsWith("pilot"))
+    .flatMap((other) => other.rows)
+    .filter((r) => r.started.attempt === 1 && r.evaluated && r.evaluated.at < s.rows[0].started.at)
+    .sort((a, b) => b.started.at.localeCompare(a.started.at))
+  const pairs = s.rows
+    .filter((r) => r.started.attempt === 1 && r.evaluated)
+    .map((r) => [earlier.find((p) => sameInput(p, r)), r])
+    .filter(([p]) => p)
+  if (!pairs.length) return null
+  const count = (i, predicate) => pairs.filter((pair) => predicate(pair[i])).length
+  const exact = (r) => r.evaluated.correct
+  return (
+    <p>
+      Те же входы · {pairs.length} · Точные совпадения {count(0, exact)} → {count(1, exact)}
+      {" · "}Ревью с повторной отправкой {count(0, repeated)} → {count(1, repeated)}
+      {" · "}Ранее{" "}
+      {Array.from(new Set(pairs.map(([p]) => p.started.config.service_sha.slice(0, 7)))).join(", ")}
+    </p>
+  )
+}
 
 function History({ choose }) {
   const failed = series.reduce((n, s) => n + s.stats.failures.numerator, 0)
@@ -97,7 +139,8 @@ function History({ choose }) {
             <tr>
               <th>Серия</th>
               <th>Старт, МСК</th>
-              <th>Верно с первого запуска</th>
+              <th>Точное совпадение</th>
+              <th>Вердикт</th>
               <th>Медиана ревью</th>
               <th>Повтор отправки¹</th>
               <th>Сбои / завершено</th>
@@ -113,6 +156,7 @@ function History({ choose }) {
                   </td>
                   <td>{time(s.rows[0].started.at, true)}</td>
                   <td>{hasGrades(s) ? ratio(m.first_correct) : "—"}</td>
+                  <td>{hasGrades(s) ? ratio(m.verdict_agreement) : "—"}</td>
                   <td>{m.median_seconds.total == null ? "—" : num(m.median_seconds.total) + " с"}</td>
                   <td>
                     {s.rows.filter(repeated).length} / {s.rows.length}
@@ -182,26 +226,28 @@ function Latency({ rows, open }) {
         <h2>Время ревью</h2>
         <span>секунды</span>
       </div>
-      <div className="plot">
-        {[0, 1, 2, 3].map((n) => (
-          <div className="line" key={n} style={{ bottom: (n * 100) / 3 + "%" }}>
-            <span>{num((max * n) / 3, 0)}</span>
-          </div>
-        ))}
-        {rows.map((r) => {
-          const ms = result(r).duration_ms
-          return (
-            <button key={key(r)} title={id(r) + " · " + sec(ms)} onClick={() => open(r)}>
-              <i
-                className={result(r).error ? "red" : ms === longest ? "peak" : ""}
-                style={{ height: (ms ?? 0) / 10 / max + "%" }}
-              >
-                <b>{ms == null ? "—" : num(ms / 1000, 0)}</b>
-              </i>
-              <small>{id(r)}</small>
-            </button>
-          )
-        })}
+      <div className="plot-scroll">
+        <div className="plot" style={{ minWidth: rows.length * 30 }}>
+          {[0, 1, 2, 3].map((n) => (
+            <div className="line" key={n} style={{ bottom: (n * 100) / 3 + "%" }}>
+              <span>{num((max * n) / 3, 0)}</span>
+            </div>
+          ))}
+          {rows.map((r) => {
+            const ms = result(r).duration_ms
+            return (
+              <button key={key(r)} title={id(r) + " · " + sec(ms)} onClick={() => open(r)}>
+                <i
+                  className={result(r).error ? "red" : ms === longest ? "peak" : ""}
+                  style={{ height: (ms ?? 0) / 10 / max + "%" }}
+                >
+                  <b>{ms == null ? "—" : num(ms / 1000, 0)}</b>
+                </i>
+                <small>{id(r).replace(/^boutique-/, "bt-")}</small>
+              </button>
+            )
+          })}
+        </div>
       </div>
       <div className="note">
         <Timer size={16} />
@@ -234,19 +280,20 @@ function Summary({ s, open, filter, select }) {
     ),
   )
   const failed = rows.filter((r) => result(r).error)
+  const corporateOnly = rows.every((r) => r.started.case.project_skill === null)
   return (
     <>
       <div className="kpis">
         {[
           [
             CircleCheck,
-            "Верно с первого запуска",
+            "Точное совпадение",
             hasGrades(s) ? rate(m.first_correct) : "—",
-            hasGrades(s) ? ratio(m.first_correct) + " кейсов" : "Нет оценок",
+            hasGrades(s) ? ratio(m.first_correct) + " · первый запуск" : "Нет оценок",
           ],
           [
             ScanSearch,
-            "Нашли нарушение",
+            "Совпало нарушение",
             hasGrades(s) ? rate(m.detection) : "—",
             hasGrades(s) ? ratio(m.detection) + " · цель 100%" : "Нет оценок",
           ],
@@ -268,6 +315,18 @@ function Summary({ s, open, filter, select }) {
           </section>
         ))}
       </div>
+      <section className="agreement">
+        <b>Совпал вердикт · {hasGrades(s) ? ratio(m.verdict_agreement) : "—"}</b>
+        <span>Сигнал на кейсах с нарушением · {hasGrades(s) ? ratio(m.positive_alerts) : "—"}</span>
+        <Comparison s={s} />
+        {corporateOnly && (
+          <p>
+            Только корпоративные правила. Для нарушений эталон требует проектные ID, которых нет у агента. Совпадение вердикта
+            «есть нарушение / чисто» не гарантирует, что найдено именно ожидаемое нарушение. Проверьте
+            обоснование в трейсе.
+          </p>
+        )}
+      </section>
       <div className="panels">
         <Latency rows={rows} open={open} />
         <section className="issues">
@@ -333,7 +392,7 @@ function Summary({ s, open, filter, select }) {
             <b>{m.clean_without_decision}</b>
           </p>
           <p>
-            Повторы {m.retries} · Без завершения {m.unfinished} · Без оценки {m.pending_evaluation} · Вызовов
+            Повторы в серии {m.retries} · Без завершения {m.unfinished} · Без оценки {m.pending_evaluation} · Вызовов
             на полное ревью {num(m.calls_per_review)}
           </p>
           <p>
@@ -474,15 +533,7 @@ function Trace({ r, open }) {
   const [only, setOnly] = useState(false)
   const [selected, setSelected] = useState(null)
   const visible = only ? events.filter((t) => t.status === "error") : events
-  const peers = series
-    .flatMap((s) => s.rows)
-    .filter(
-      (other) =>
-        key(other) !== key(r) &&
-        id(other) === id(r) &&
-        other.started.case.input_sha256 === r.started.case.input_sha256 &&
-        other.started.case.gold_sha256 === r.started.case.gold_sha256,
-    )
+  const peers = series.flatMap((s) => s.rows).filter((other) => key(other) !== key(r) && sameInput(other, r))
   const max = x.stages_ms?.agent
   const selectedTool = visible[selected]
   const next =
@@ -519,7 +570,10 @@ function Trace({ r, open }) {
           {peers.map((peer) => (
             <button key={key(peer)} onClick={() => open(peer)}>
               <span>{peer.started.config.series}</span>
-              <b>{status(peer)}</b>
+              <b>
+                {status(peer)}
+                {repeated(peer) ? " · повтор отправки" : ""}
+              </b>
               {sec(result(peer).duration_ms)}
               <ArrowUpRight size={15} />
             </button>
@@ -725,14 +779,19 @@ function App() {
             <select value={idx} aria-label="Серия" onChange={(e) => choose(+e.target.value)}>
               {series.map((item, i) => (
                 <option key={i} value={i}>
-                  {title(item)} · {item.stats.series.series.startsWith("pilot") ? "пилот" : "серия"} ·{" "}
-                  {version(item)} ({item.rows.length})
+                  {cohort(item)} · {item.stats.series.series} ({item.rows.length})
                 </option>
               ))}
             </select>
           </label>
         </div>
-        <p>Синтетические изменения · {m.provisional ? "Предварительная разметка" : "Разметка проверена"}</p>
+        <p>
+          {title(s)} ·{" "}
+          {s.rows.every((r) => r.started.case.project_skill === null)
+            ? "Исходные PR"
+            : "Синтетические изменения"}{" "}
+          · {m.provisional ? "Предварительная разметка" : "Разметка проверена"}
+        </p>
         {series.length > 1 && <History key={idx} choose={choose} />}
         <Summary {...{ s, open: setModal, filter, select }} />
         <footer>
@@ -747,17 +806,20 @@ function App() {
             <article>
               <h1>Как читать отчёт</h1>
               <p>
-                Снимок реальных запусков OpenCode Go на синтетических изменениях. Выберите серию вверху. В
-                каждом файле одна версия агента. Пилотные запуски отделены. Разметка предварительная. uk-001 и
-                uk-004 использованы при настройке инструкций.
+                Снимок запусков OpenCode Go. Контроль повторяет знакомые синтетические изменения PingTower и
+                UnitKeeper. В зачёт первого запуска идут и ревью, где пришлось исправить отправку вердикта.
+                Выберите серию вверху. В каждом файле одна версия агента. Пилотные запуски отделены. Разметка
+                предварительная. uk-001 и uk-004 использованы при настройке инструкций.
               </p>
               <h2>Качество</h2>
               <p>
-                Берём первые попытки всех запущенных кейсов. Верное решение требует точного совпадения всех
+                Берём первые попытки внутри серии для всех запущенных кейсов. Верное решение требует точного совпадения всех
                 правил, файлов и строк без дополнительных находок либо подтверждённого чистого ответа. Сбой и
                 пропуск не засчитываются. Обнаружение требует хотя бы одного совпадения среди положительных
                 кейсов. Ложные тревоги считаем только среди чистых кейсов с однозначным решением. Прочерк
-                означает отсутствие данных.
+                означает отсутствие данных. Сигнал — любой вердикт с находками на кейсе с нарушением.
+                Совпадение вердикта учитывает только наличие или отсутствие нарушений на первом запуске.
+                Запрос контекста, пропуск и сбой не дают совпадения.
               </p>
               <h2>Время и ошибки</h2>
               <p>
