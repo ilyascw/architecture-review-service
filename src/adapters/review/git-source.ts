@@ -10,6 +10,15 @@ const maxBlob = 256 * 1024
 
 export class SourceError extends Error {}
 
+// Never expose project agent instructions, credentials or private key material to the model.
+function restricted(path: string) {
+  return /(?:^|\/)(?:\.env(?:\.[^/]*)?|\.npmrc|\.pypirc|\.netrc|credentials|id_rsa|id_ed25519|AGENTS\.md|CLAUDE\.md|opencode\.jsonc?|\.opencode|\.agents|\.claude)(?:\/|$)|\.(?:pem|key|p12|pfx)$/i.test(path)
+}
+
+export function unsafeContent(value: string) {
+  return /-----BEGIN (?:RSA |OPENSSH |EC |DSA )?PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{36}|AKIA[A-Z0-9]{16}|sk-[A-Za-z0-9]{40,}/.test(value)
+}
+
 export class GitSource {
   readonly path: string
 
@@ -73,6 +82,7 @@ export class GitSource {
       paths = text.decode(entries).split("\0").flatMap((entry) => {
         const match = /^(?:100644|100755) blob ([a-f0-9]{40})\t([\s\S]+)$/.exec(entry)
         if (!match) return []
+        if (restricted(match[2])) return []
         const parts = match[2].split("/")
         if (parts.some((part) => ["", ".", "..", ".git"].includes(part.toLowerCase()))) {
           throw new SourceError("invalid path in repository tree")
@@ -102,6 +112,7 @@ export class GitSource {
       const start = offset + header.length
       offset = start + length + 1
       if (objects[offset - 1] !== 10) throw new SourceError("incomplete Git blob")
+      if (unsafeContent(objects.subarray(start, offset - 1).toString("latin1"))) continue
       await mkdir(dirname(path), { recursive: true })
       try {
         await writeFile(path, objects.subarray(start, offset - 1), { flag: "wx", mode: 0o444 })
@@ -109,6 +120,13 @@ export class GitSource {
         throw new SourceError("could not create the repository snapshot")
       }
     }
+  }
+
+  async readBaseContext(revision: string, path: string): Promise<string | null> {
+    if (restricted(path)) throw new SourceError("Restricted source")
+    const content = await this.readFile(revision, path)
+    if (content && unsafeContent(content)) throw new SourceError("Restricted content")
+    return content
   }
 
   async readFile(revision: string, path: string): Promise<string | null> {

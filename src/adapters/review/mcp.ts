@@ -25,7 +25,7 @@ server.registerTool("read_base", {
   }),
 }, async ({ path, offset, limit }) => {
   try {
-    const file = await source.readFile(request.base_sha, path)
+    const file = await source.readBaseContext(request.base_sha, path)
     if (file === null) throw new SourceError("Path absent in base")
     const lines = file.split(/\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/)
     if (lines.at(-1) === "") lines.pop()
