@@ -46,7 +46,7 @@ export function toolTrace(
 
 export function toolFailure(tool: string, message: string): string {
   if (tool === "result_submit_result") {
-    const code = /\[review:(selection|citation|verdict)\]/.exec(message)?.[1]
+    const code = /\[review:(duplicate_class|mixed_mechanical|missing_class|unknown_rule|citation|verdict)\]/.exec(message)?.[1]
     if (code) return code
     if (/invalid (input|arguments)|schema|validation error/i.test(message)) return "invalid_input"
   }

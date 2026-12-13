@@ -225,7 +225,9 @@ test("Git snapshots and MCP validate exact revisions and accept one verdict", as
       expect(JSON.stringify(unsupportedPolicy.content)).toContain("policy citation must come from documentation")
       finding.policy = policy
       finding.rule = "UNSELECTED"
-      expect((await client.callTool({ name: "submit_result", arguments: args })).isError).toBe(true)
+      expect(JSON.stringify((await client.callTool({ name: "submit_result", arguments: args })).content)).toContain("[review:unknown_rule]")
+      finding.rule = "CORP-DATA"
+      expect(JSON.stringify((await client.callTool({ name: "submit_result", arguments: args })).content)).toContain("[review:missing_class]")
       finding.rule = "CORP-TX"
       expect((await client.callTool({ name: "submit_result", arguments: args })).isError).toBeFalsy()
       expect((await client.callTool({ name: "submit_result", arguments: args })).isError).toBe(true)

@@ -127,7 +127,7 @@ export async function investigate(source: GitSource, context: AgentContext): Pro
         if (part.time.completed !== undefined) item.duration_ms = part.time.completed - began
         if (part.state.status === "error") {
           item.error_code = toolFailure(part.name, part.state.error.message)
-          if (part.name === "result_submit_result" && ["selection","citation","verdict"].includes(item.error_code))
+          if (part.name === "result_submit_result" && ["duplicate_class","mixed_mechanical","missing_class","unknown_rule","citation","verdict"].includes(item.error_code))
             trace.push({tool: "validation", status: item.error_code, elapsed_ms: (part.time.completed ?? began) - epoch})
         }
         trace.push(item)

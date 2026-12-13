@@ -17,6 +17,8 @@ test("project may extend, never replace corporate obligations", () => {
   const p = policies(corporate, "- TEAM-TX [transaction] Commit early.")
   expect(selectRules(p, ["transaction"]).rules).toEqual(["CORP-TX", "TEAM-TX"])
   expect(() => selectRules(p, ["transaction", "transaction"])).toThrow()
+  expect(() => selectRules(p, ["mechanical","transaction"])).toThrow("mixed_mechanical")
+  expect(selectRules(p, ["mechanical"]).rules).toEqual([])
   expect(() => validateSelection(p, { classes: ["transaction"], rules: ["TEAM-TX"] })).toThrow()
 })
 

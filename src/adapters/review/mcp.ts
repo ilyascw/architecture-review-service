@@ -15,8 +15,10 @@ const resultPath = requiredEnv("REVIEW_RESULT")
 const server = new McpServer({ name: "architecture-review-result", version: "1.0.0" })
 const policyPath = /(?:\.(?:md|mdx|rst|adoc|txt|dsl|ya?ml|json|toml|proto|graphql|gql|rego)|(?:^|\/)aact\.config\.ts)$/i
 
+const catalog = [...policy.corporate.rules, ...policy.project?.rules ?? []]
+const ruleIndex = catalog.map(r => r.id + "=" + r.category).join(", ")
 server.registerTool("submit_result", {
-  description: "Submit the final review exactly once, with exact citations from base and head.",
+  description: "Submit with exact base and head citations. Each finding.rule requires its class in selection.classes. " + ruleIndex,
   inputSchema: verdictPayloadSchema.extend({ selection: selection.pick({ classes: true }).strict() }),
 }, async (input) => {
   try {
@@ -24,7 +26,9 @@ server.registerTool("submit_result", {
     const selected = selectRules(policy, requested.classes)
     const verdict = verdictSchema.parse(payload)
     for (const finding of verdict.findings) {
-      if (!selected.rules.includes(finding.rule)) throw new PolicyError()
+      if (!selected.rules.includes(finding.rule)) {
+        throw new PolicyError(catalog.some(r => r.id === finding.rule) ? "missing_class" : "unknown_rule")
+      }
       if (!policyPath.test(finding.policy.path)) {
         throw new SourceError(
           "The policy citation must come from documentation, a declarative contract, or aact.config.ts. " +
@@ -46,10 +50,10 @@ server.registerTool("submit_result", {
     await writeFile(resultPath, JSON.stringify({ verdict, selection: selected }), { flag: "wx", mode: 0o600 })
     return { content: [{ type: "text", text: "Review result accepted. End the review." }] }
   } catch (error) {
-    const code = error instanceof PolicyError ? "selection" : error instanceof SourceError ? "citation" : "verdict"
+    const code = error instanceof PolicyError ? error.message : error instanceof SourceError ? "citation" : "verdict"
 
     const message = error instanceof SourceError ? error.message : error instanceof PolicyError
-      ? "Use unique classes. Each finding.rule must belong to a selected class." : "Invalid or already submitted verdict."
+      ? "Use unique classes. Use mechanical alone. Each finding.rule requires its class: " + ruleIndex : "Invalid or already submitted verdict."
     return { isError: true, content: [{ type: "text", text: `[review:${code}] ${message}` }] }
   }
 })
