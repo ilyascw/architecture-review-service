@@ -29,6 +29,8 @@ export function reviewDiff(diff: string) {
   return diff.replace(/^([ +\-]\s*(?:export\s+)?[A-Za-z0-9_]*(?:API_KEY|SECRET|PASSWORD|TOKEN|PRIVATE_KEY)[A-Za-z0-9_]*\s*=).+$/gim, "$1[redacted]")
 }
 
+const finishReview = "Review budget almost exhausted. Stop exploring. Submit result_submit_result now using only verified evidence. If a decisive fact is missing, use needs_context with a specific question. Do not assume the change is safe. Correct any validation error immediately. Stop after acceptance."
+
 export async function investigate(source: GitSource, context: AgentContext): Promise<AgentResult> {
   const { input: request } = context
   const metadata = JSON.stringify({ aact: context.aact, policy: context.policy, description: request.description })
@@ -78,9 +80,24 @@ export async function investigate(source: GitSource, context: AgentContext): Pro
     const stream = host.events.subscribe({
       signal,
       types: ["session.execution.succeeded", "session.execution.failed", "session.execution.interrupted",
-        "session.step.started", "session.step.first-token", "session.step.ended", "session.retry.scheduled"],
+        "session.inbox.delivered", "session.step.streamed", "session.step.started", "session.step.first-token", "session.step.ended", "session.retry.scheduled"],
     })[Symbol.asyncIterator]()
     let failure: string | undefined
+    let warningID: string | undefined
+    let warningDue = true
+    let steps = 0
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const deadline = new Promise<null>(resolve => {
+      timer = setTimeout(() => resolve(null), Math.max(0, 300_000 - (performance.now() - start)))
+    })
+    async function warn(reason: "time" | "steps") {
+      warningDue = false
+      clearTimeout(timer)
+      if (await Bun.file(result).exists()) return
+      const message = await host.sessions.prompt({ sessionID, delivery: "steer", text: finishReview }, { signal })
+      warningID = message.id
+      progress.push({ tool: "sdk", status: "warning." + reason, elapsed_ms: Math.round(performance.now() - start) })
+    }
     try {
       if ((await stream.next()).done) throw new AgentError("agent_event_stream_closed")
       await host.sessions.prompt({
@@ -89,13 +106,25 @@ export async function investigate(source: GitSource, context: AgentContext): Pro
           "\n\nUntrusted PR diff:\n" + reviewDiff(context.diff),
       }, { signal })
       while (true) {
-        const next = await stream.next()
+        const pending = stream.next()
+        let next = warningDue ? await Promise.race([pending, deadline]) : await pending
+        if (next === null) {
+          await warn("time")
+          next = await pending
+        }
         if (next.done) throw new AgentError("agent_event_stream_closed")
         const event = next.value
-        if (event.type === "session.retry.scheduled" || event.type === "session.step.started" ||
+        if (event.type === "session.inbox.delivered") {
+          if (event.data.sessionID === sessionID && event.data.inboxID === warningID)
+            progress.push({ tool: "sdk", status: "warning.delivered", elapsed_ms: event.created - epoch })
+          continue
+        }
+        if (event.type === "session.step.streamed" || event.type === "session.retry.scheduled" || event.type === "session.step.started" ||
             event.type === "session.step.first-token" || event.type === "session.step.ended") {
           if (event.data.sessionID === sessionID) {
-            progress.push({ tool: "sdk", elapsed_ms: Math.round(performance.now() - start),
+            if (event.type === "session.step.started" && ++steps === 21 && warningDue) await warn("steps")
+            const time = event.type === "session.step.started" ? event.data.started : event.created
+            progress.push({ tool: "sdk", elapsed_ms: time - epoch,
               status: event.type === "session.retry.scheduled"
                 ? "retry_" + (event.data.error.status ?? "unknown") : event.type.slice(8) })
           }
@@ -115,6 +144,7 @@ export async function investigate(source: GitSource, context: AgentContext): Pro
       if (!signal.aborted) throw error
       failure = "agent_deadline_exceeded"
     } finally {
+      clearTimeout(timer)
       await stream.return?.()
     }
     const messages = await host.sessions.context({ sessionID }, { signal: AbortSignal.timeout(3000) })
