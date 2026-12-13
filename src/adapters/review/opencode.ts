@@ -94,9 +94,10 @@ export async function investigate(source: GitSource, context: AgentContext): Pro
       warningDue = false
       clearTimeout(timer)
       if (await Bun.file(result).exists()) return
+      const sent = Date.now() - epoch
       const message = await host.sessions.prompt({ sessionID, delivery: "steer", text: finishReview }, { signal })
       warningID = message.id
-      progress.push({ tool: "sdk", status: "warning." + reason, elapsed_ms: Math.round(performance.now() - start) })
+      progress.push({ tool: "sdk", status: "warning." + reason, elapsed_ms: sent })
     }
     try {
       if ((await stream.next()).done) throw new AgentError("agent_event_stream_closed")
