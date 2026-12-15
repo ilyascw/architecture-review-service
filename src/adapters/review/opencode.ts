@@ -6,6 +6,7 @@ import { GitSource, unsafeContent } from "./git-source"
 import { toolTrace, toolFailure } from "./trace"
 
 import { AgentError, type AgentContext, type AgentResult, type Usage } from "../../application/review"
+import testTypes from "./test-types.json"
 import { selection } from "../../application/policy"
 
 type Step = { cost?: number; tokens?: { input: number; output: number; reasoning: number; cache: { read: number; write: number } } }
@@ -42,7 +43,7 @@ export function investigationMetadata(context: Investigation) {
   const scope = context.aact.length && "added" in context.aact[0]
     ? "Paired base/head delta for the listed rules and paths. Verify each change in the sources."
     : "Head only, ACL and cycles."
-  return JSON.stringify({ ...(context.aact.length ? { aact: context.aact, scope } : {}), policy: context.policy, description: context.input.description })
+  return JSON.stringify({ ...(context.aact.length ? { aact: context.aact, scope } : {}), testTypes, policy: context.policy, description: context.input.description })
 }
 
 export async function investigate(source: GitSource, context: Investigation): Promise<AgentResult & {

@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "source": "Доказательная архитектура, § 9.2",
+  "types": {
+    "model_freshness": "Актуальность схем",
+    "dependencies": "Допустимые зависимости",
+    "principles": "Паттерны и принципы",
+    "change_consistency": "Согласованность изменений",
+    "conventions": "Конвенции"
+  }
+}
