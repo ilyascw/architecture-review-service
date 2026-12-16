@@ -238,7 +238,7 @@ test("Git snapshots and MCP validate exact revisions and accept one verdict", as
       expect((await readBase("architecture.md", { revision: head_sha })).isError).toBe(true)
       expect((await readBase("architecture.md", { limit: 201 })).isError).toBe(true)
       const policy = { path: "architecture.md", line: 1, quote: "Keep the ledger atomic." }
-      const finding = { rule: "CORP-TX", policy, change: policy, consequence: "Ledger splits." }
+      const finding = { rule: "CORP-TX", test_type: "principles", policy, change: policy, consequence: "Ledger splits." }
       const args = { selection: { classes: ["transaction"] }, status: "findings" as const, findings: [finding], question: null }
       expect((await client.callTool({ name: "submit_result", arguments: args })).isError).toBe(true)
       finding.change = { ...policy, quote: "Use two commits." }
@@ -252,6 +252,10 @@ test("Git snapshots and MCP validate exact revisions and accept one verdict", as
       finding.rule = "CORP-DATA"
       expect(JSON.stringify((await client.callTool({ name: "submit_result", arguments: args })).content)).toContain("[review:missing_class]")
       finding.rule = "CORP-TX"
+      for (const test_type of [undefined, "CORP-TX"]) {
+        expect((await client.callTool({ name: "submit_result",
+          arguments: { ...args, findings: [{ ...finding, test_type }] } })).isError).toBe(true)
+      }
       expect((await client.callTool({ name: "submit_result", arguments: args })).isError).toBeFalsy()
       expect((await client.callTool({ name: "submit_result", arguments: args })).isError).toBe(true)
       expect((await Bun.file(result).json()).selection.rules).toEqual(["CORP-TX"])

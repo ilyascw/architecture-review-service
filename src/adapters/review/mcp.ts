@@ -42,7 +42,7 @@ server.registerTool("read_base", {
 const catalog = [...policy.corporate.rules, ...policy.project?.rules ?? []]
 const ruleIndex = catalog.map(r => r.id + "=" + r.category).join(", ")
 server.registerTool("submit_result", {
-  description: "Submit with exact base and head citations. Each finding.rule requires its class in selection.classes. " + ruleIndex,
+  description: "Submit with exact base and head citations. Set test_type to the architecture test code from testTypes.types. Each finding.rule requires its class in selection.classes. " + ruleIndex,
   inputSchema: verdictPayloadSchema.extend({ selection: selection.pick({ classes: true }).strict() }),
 }, async (input) => {
   try {

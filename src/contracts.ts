@@ -1,4 +1,5 @@
 import { z } from "zod"
+import testTypes from "./adapters/review/test-types.json"
 
 const sha = z.string().regex(/^[0-9a-f]{40}$/)
 const brief = z.string().trim().min(1).max(1000)
@@ -32,6 +33,7 @@ export const verdictPayloadSchema = z.strictObject({
   status: z.enum(["findings", "no_findings", "needs_context"]),
   findings: z.array(z.strictObject({
     rule: brief,
+    test_type: z.enum(Object.keys(testTypes.types) as (keyof typeof testTypes.types)[]),
     policy: citationSchema,
     change: citationSchema,
     consequence: brief,
