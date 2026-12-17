@@ -1,4 +1,4 @@
-import { appendFile, cp, mkdtemp, rm } from "node:fs/promises"
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { verdictSchema, type TraceEvent } from "../../contracts"
@@ -77,14 +77,21 @@ export async function investigate(source: GitSource, context: AgentContext): Pro
   const start = performance.now()
   const signal = AbortSignal.timeout(360_000)
   try {
-    await cp(join(import.meta.dir, ".opencode"), config, { recursive: true })
-    const skill = join(config, "skills/architecture-evidence")
-    await appendFile(join(skill, "SKILL.md"), "\n" + await Bun.file(join(skill, "patterns.md")).text())
+    const profile = join(import.meta.dir, ".opencode")
+    const skill = join(profile, "skills/architecture-evidence")
+    const instructions = await Bun.file(join(profile, "reviewer.md")).text()
+    const method = (await Bun.file(join(skill, "SKILL.md")).text()).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "")
+    const patterns = await Bun.file(join(skill, "patterns.md")).text()
+    if (!instructions.trim() || !method.trim() || !patterns.trim()) throw new AgentError("invalid_review_profile")
+    await mkdir(config, { recursive: true })
+    await copyFile(join(profile, "opencode.json"), join(config, "opencode.json"))
+    await writeFile(join(config, "reviewer.md"), [instructions, method, patterns].join("\n\n"))
     await source.materialize(request.head_sha, work)
     Object.assign(process.env, env)
 
     const { OpenCode } = await import("@opencode/sdk")
     await using host = await OpenCode.create({ config: { directory: config, project: false, claude: false } })
+    progress.push({ tool: "sdk", status: "system.configured", skill: "architecture-evidence", elapsed_ms: Date.now() - epoch })
     const session = await host.sessions.create({
       location: { directory: work }, agent: "architecture-reviewer",
     }, { signal })

@@ -13,7 +13,6 @@
         { "action": "read", "resource": "*", "effect": "allow" },
         { "action": "glob", "resource": "*", "effect": "allow" },
         { "action": "grep", "resource": "*", "effect": "allow" },
-        { "action": "skill", "resource": "architecture-evidence", "effect": "allow" },
         { "action": "result_read_base", "resource": "*", "effect": "allow" },
         { "action": "result_submit_result", "resource": "*", "effect": "allow" }
       ]
@@ -37,8 +36,7 @@
     { "action": "skill.use", "resource": "*", "effect": "deny" },
     { "action": "plugin.use", "resource": "*", "effect": "deny" },
     { "action": "provider.use", "resource": "{env:REVIEW_PROVIDER}", "effect": "allow" },
-    { "action": "mcp.use", "resource": "result", "effect": "allow" },
-    { "action": "skill.use", "resource": "architecture-evidence", "effect": "allow" }
+    { "action": "mcp.use", "resource": "result", "effect": "allow" }
   ],
   "compaction": { "auto": false },
   "snapshots": false

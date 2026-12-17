@@ -35,7 +35,14 @@ test("a single steer reserves steps 22–24 and delivery must match its inbox ID
     }
   }
   mock.module("@opencode/sdk", () => ({OpenCode:{create:async ({config}: {config:{directory:string}}) => {
-    const skill = await Bun.file(config.directory + "/skills/architecture-evidence/SKILL.md").text()
+    const profile = await Bun.file(config.directory + "/opencode.json").json()
+    expect(profile.agents["architecture-reviewer"].system).toBe("{file:reviewer.md}")
+    const skill = await Bun.file(config.directory + "/reviewer.md").text()
+    expect(skill).toContain("Review only architectural effects")
+    expect(skill).not.toContain("Load architecture-evidence")
+    expect(skill).not.toContain("name: architecture-evidence")
+    expect(skill.split("# Architecture review")).toHaveLength(2)
+    expect(skill.split("# Как искать архитектурные нарушения в PR")).toHaveLength(2)
     expect(skill).toContain("one finding per independently violated obligation")
     expect(skill).toContain("Database per Service")
     expect(skill).not.toContain("Разметка.")
@@ -50,6 +57,7 @@ test("a single steer reserves steps 22–24 and delivery must match its inbox ID
     const failure = await investigate(source,context).catch(e => e)
     expect(failure).toBeInstanceOf(AgentError)
     expect(failure.code).toBe("verdict_missing")
+    expect(failure.trace[0]).toMatchObject({tool:"sdk", status:"system.configured", skill:"architecture-evidence"})
     expect(prompts).toEqual([[0,undefined],[21,"steer"]])
     expect((failure as AgentError).trace.filter(t=>t.status.startsWith("warning.")).map(t=>t.status))
       .toEqual(["warning.steps","warning.delivered"])
