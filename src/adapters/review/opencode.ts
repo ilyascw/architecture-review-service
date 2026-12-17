@@ -107,7 +107,8 @@ export async function investigate(source: GitSource, context: AgentContext): Pro
     let steps = 0
     let timer: ReturnType<typeof setTimeout> | undefined
     const deadline = new Promise<null>(resolve => {
-      timer = setTimeout(() => resolve(null), Math.max(0, 300_000 - (performance.now() - start)))
+      // Steering is delivered between steps. Reserve time for the current step and submission.
+      timer = setTimeout(() => resolve(null), Math.max(0, 240_000 - (performance.now() - start)))
     })
     async function warn(reason: "time" | "steps") {
       warningDue = false
@@ -134,6 +135,13 @@ export async function investigate(source: GitSource, context: AgentContext): Pro
         }
         if (next.done) throw new AgentError("agent_event_stream_closed")
         const event = next.value
+        if ((event.type === "session.retry.scheduled" || event.type === "session.execution.failed")
+            && event.data.sessionID === sessionID && [402, 429].includes(event.data.error.status ?? 0)) {
+          const code = event.data.error.status === 402 ? "provider_payment_required" : "provider_rate_limited"
+          progress.push({ tool: "sdk", status: code, elapsed_ms: event.created - epoch })
+          // Close the host immediately. A context fetch could race the scheduled retry.
+          throw new AgentError(code, progress)
+        }
         if (event.type === "session.inbox.delivered") {
           if (event.data.sessionID === sessionID && event.data.inboxID === warningID)
             progress.push({ tool: "sdk", status: "warning.delivered", elapsed_ms: event.created - epoch })
@@ -152,7 +160,7 @@ export async function investigate(source: GitSource, context: AgentContext): Pro
         }
         if (event.type === "session.execution.succeeded" && event.data.sessionID === sessionID) break
         if (event.type === "session.execution.failed" && event.data.sessionID === sessionID) {
-          failure = event.data.error.status === 429 ? "provider_rate_limited" : "agent_failed"
+          failure = "agent_failed"
           break
         }
         if (event.type === "session.execution.interrupted" && event.data.sessionID === sessionID) {
@@ -161,7 +169,7 @@ export async function investigate(source: GitSource, context: AgentContext): Pro
         }
       }
     } catch (error) {
-      if (!signal.aborted) throw error
+      if (error instanceof AgentError || !signal.aborted) throw error
       failure = "agent_deadline_exceeded"
     } finally {
       clearTimeout(timer)

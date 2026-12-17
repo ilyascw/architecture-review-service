@@ -7,6 +7,7 @@ test("a single steer reserves steps 22–24 and delivery must match its inbox ID
   const previous = process.env.REVIEW_MODEL
   process.env.REVIEW_MODEL = "opencode-go/mock"
   let step = 0
+  let blocked: number | undefined
   const prompts: [number, string | undefined][] = []
   const sessionID = "review"
   const host = {
@@ -22,6 +23,11 @@ test("a single steer reserves steps 22–24 and delivery must match its inbox ID
     events: {
       async *subscribe() {
         yield {type:"ready"}
+        if (blocked) {
+          yield {type:blocked === 429 ? "session.retry.scheduled" : "session.execution.failed",
+            data:{sessionID,error:{status:blocked}},created:Date.now()}
+          throw Error("must stop before another step")
+        }
         for (step=1;step<=24;step++) {
           yield {type:"session.step.started",data:{sessionID,started:Date.now()}}
           if (step === 21) for (const inboxID of ["msg-1","msg-2"]) {
@@ -61,6 +67,11 @@ test("a single steer reserves steps 22–24 and delivery must match its inbox ID
     expect(prompts).toEqual([[0,undefined],[21,"steer"]])
     expect((failure as AgentError).trace.filter(t=>t.status.startsWith("warning.")).map(t=>t.status))
       .toEqual(["warning.steps","warning.delivered"])
+    for (blocked of [402,429]) {
+      const error = await investigate(source,context).catch(e => e)
+      expect(error).toBeInstanceOf(AgentError)
+      expect(error.code).toBe(blocked === 402 ? "provider_payment_required" : "provider_rate_limited")
+    }
   } finally {
     mock.restore()
     if (previous === undefined) delete process.env.REVIEW_MODEL
