@@ -1,4 +1,4 @@
-import { cp, mkdtemp, rm } from "node:fs/promises"
+import { appendFile, cp, mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { verdictSchema, type TraceEvent } from "../../contracts"
@@ -32,21 +32,14 @@ export function reviewDiff(diff: string) {
 
 const finishReview = "Review budget almost exhausted. Stop exploring. Submit result_submit_result now using only verified evidence. If a decisive fact is missing, use needs_context with a specific question. Do not assume the change is safe. Correct any validation error immediately. Stop after acceptance."
 
-type DeltaFinding = { rule_id: string; target: string | null; reason: string }
-type PairedEvidence = {
-  source: string; version: string; paths: string[]; rules: string[]
-  added: DeltaFinding[]; removed: DeltaFinding[]; preserved: DeltaFinding[]
-}
-type Investigation = Omit<AgentContext, "aact"> & { aact: AgentContext["aact"] | [PairedEvidence] }
-
-export function investigationMetadata(context: Investigation) {
+export function investigationMetadata(context: AgentContext) {
   const scope = context.aact.length && "added" in context.aact[0]
     ? "Paired base/head delta for the listed rules and paths. Verify each change in the sources."
     : "Head only, ACL and cycles."
   return JSON.stringify({ ...(context.aact.length ? { aact: context.aact, scope } : {}), testTypes, policy: context.policy, description: context.input.description })
 }
 
-export async function investigate(source: GitSource, context: Investigation): Promise<AgentResult & {
+export async function investigate(source: GitSource, context: AgentContext): Promise<AgentResult & {
   sessionID: string; models: string[]
 }> {
   const { input: request } = context
@@ -85,6 +78,8 @@ export async function investigate(source: GitSource, context: Investigation): Pr
   const signal = AbortSignal.timeout(360_000)
   try {
     await cp(join(import.meta.dir, ".opencode"), config, { recursive: true })
+    const skill = join(config, "skills/architecture-evidence")
+    await appendFile(join(skill, "SKILL.md"), "\n" + await Bun.file(join(skill, "patterns.md")).text())
     await source.materialize(request.head_sha, work)
     Object.assign(process.env, env)
 

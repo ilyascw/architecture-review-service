@@ -8,15 +8,21 @@ import { checkArchitecture } from "./aact"
 import { GitSource, SourceError } from "./git-source"
 import { investigate } from "./opencode"
 
+export function agentPorts(git: GitSource, agent?: Ports["investigate"]) {
+  return {
+    readFile: (sha: string, path: string) => git.readFile(sha, path),
+    corporate: () => Bun.file(join(import.meta.dir, "corporate/SKILL.md")).text(),
+    investigate: agent ?? (context => investigate(git, context)),
+  } satisfies Pick<Ports, "readFile" | "corporate" | "investigate">
+}
+
 export async function reviewSource(git: GitSource, input: ReviewInput, agent?: Ports["investigate"]) {
   const directory = await mkdtemp(join(tmpdir(), "archreview-check-"))
   try {
     return await review(input, {
       diff: r => git.diff(r), changedPaths: r => git.changedPaths(r),
-      readFile: (sha, path) => git.readFile(sha, path),
-      corporate: () => Bun.file(join(import.meta.dir, "corporate/SKILL.md")).text(),
+      ...agentPorts(git, agent),
       check: () => checkArchitecture(git, input.head_sha, directory),
-      investigate: agent ?? (context => investigate(git, context)),
     })
   } finally {
     await rm(directory, { recursive: true, force: true })

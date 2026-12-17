@@ -34,10 +34,19 @@ test("a single steer reserves steps 22–24 and delivery must match its inbox ID
       }
     }
   }
-  mock.module("@opencode/sdk", () => ({OpenCode:{create:async () => host}}))
+  mock.module("@opencode/sdk", () => ({OpenCode:{create:async ({config}: {config:{directory:string}}) => {
+    const skill = await Bun.file(config.directory + "/skills/architecture-evidence/SKILL.md").text()
+    expect(skill).toContain("one finding per independently violated obligation")
+    expect(skill).toContain("Database per Service")
+    expect(skill).not.toContain("Разметка.")
+    return host
+  }}}))
   try {
     const source = {path:"/tmp",materialize:async () => {}} as unknown as GitSource
-    const context = {input:{description:""},diff:""} as AgentContext
+    const context: AgentContext = {
+      input: {description:"", labels:[], base_sha:"a".repeat(40), head_sha:"b".repeat(40)},
+      diff:"", aact:[], policy:{corporate:{version:"test",rules:[]},project:null},
+    }
     const failure = await investigate(source,context).catch(e => e)
     expect(failure).toBeInstanceOf(AgentError)
     expect(failure.code).toBe("verdict_missing")

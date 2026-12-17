@@ -10,7 +10,12 @@ export type Usage = {
 export class AgentError extends Error {
   constructor(readonly code: string, readonly trace: TraceEvent[] = [], readonly usage?: Usage) { super(code) }
 }
-export type AgentContext = { input: ReviewInput; diff: string; aact: AactCheck[]; policy: Policies }
+type DeltaFinding = { rule_id: string; target: string | null; reason: string }
+type PairedEvidence = {
+  source: string; version: string; paths: string[]; rules: string[]
+  added: DeltaFinding[]; removed: DeltaFinding[]; preserved: DeltaFinding[]
+}
+export type AgentContext = { input: ReviewInput; diff: string; aact: AactCheck[] | [PairedEvidence]; policy: Policies }
 export type AgentResult = { verdict: Verdict; trace: TraceEvent[]; selection: Selection; usage: Usage }
 export type Ports = {
   diff(input: ReviewInput): Promise<string>
@@ -19,6 +24,25 @@ export type Ports = {
   corporate(): Promise<string>
   check(): Promise<AactCheck[]>
   investigate(context: AgentContext): Promise<AgentResult>
+}
+
+export async function prepareAgent(input: ReviewInput, diff: string, aact: AgentContext["aact"],
+  ports: Pick<Ports, "corporate" | "readFile" | "investigate">) {
+  const policy = policies(await ports.corporate(), await ports.readFile(input.base_sha, projectPath))
+  const context = { input, diff, aact, policy }
+  return {
+    context,
+    async run() {
+      const result = await ports.investigate(context)
+      try {
+        validateSelection(policy, result.selection)
+      } catch (error) {
+        if (!(error instanceof PolicyError)) throw error
+        throw new AgentError("invalid_policy_or_selection", result.trace, result.usage)
+      }
+      return result
+    },
+  }
 }
 
 type Stage = "route" | "aact" | "policy" | "agent"
@@ -52,13 +76,13 @@ export async function review(input: ReviewInput, ports: Ports) {
     aact = await ports.check()
     trace.push(...aact.map(check => ({ tool: "aact:" + check.source, status: check.status })))
     advance("policy")
-    const policy = policies(await ports.corporate(), await ports.readFile(input.base_sha, projectPath))
+    const agent = await prepareAgent(input, diff, aact, ports)
+    const { policy } = agent.context
     versions = { corporate: policy.corporate.version, project: policy.project?.version ?? null }
     advance("agent")
-    const result = await ports.investigate({ input, diff, aact, policy })
+    const result = await agent.run()
     usage = result.usage
     trace.push(...result.trace)
-    validateSelection(policy, result.selection)
     return { ...finish(), route, coverage: coverageOf(aact), outcome: "reviewed" as const,
       verdict: result.verdict, selection: result.selection }
   } catch (error) {
