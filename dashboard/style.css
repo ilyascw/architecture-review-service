@@ -100,7 +100,6 @@ h2 span {
 }
 span,
 p,
-footer,
 .note,
 .eyebrow {
   color: var(--muted);
@@ -140,7 +139,7 @@ main > details { padding:16px 0; border-block:1px solid var(--border) }
 .kpis strong {display:block;font-size:42px;font-weight:600;letter-spacing:-1.6px;line-height:1.35}
 .kpis > div:first-child strong {color:var(--blue)}
 .kpis span {font-size:15px;font-weight:550;color:inherit}
-.kpis small, .plot-info, footer {color:var(--muted);font-size:13px}
+.kpis small, .plot-info {color:var(--muted);font-size:13px}
 .agreement {background:#e5f1eb;padding:12px 18px;border-left:3px solid #18816e}
 .agreement p,.agreement span {font-size:14px;color:#24483c;margin:0}
 .agreement span {margin-left:16px}
@@ -280,10 +279,6 @@ main > details + details {border-top:none}
 summary {
   cursor: pointer;
   font-weight: 550;
-}
-footer {
-  padding-top: 20px;
-  text-align: center;
 }
 dialog {
   position: fixed;
@@ -619,4 +614,27 @@ main > details > p {
   .ring small {font-size:9px}
   .ring-row {gap:9px}
   .token-values > div {font-size:12px}
+}
+.reliability h2 {margin-top:28px;font-size:23px;text-wrap:balance}
+.reliability p {color:var(--muted);margin:10px 0 20px;max-width:78ch}
+.pair-grid {max-width:760px}
+.reliability summary {cursor:pointer;font-weight:600;color:var(--green);padding:20px 0}
+.reliability table {white-space:normal}
+.reliability tr {cursor:default}
+.reliability td:last-child {width:auto}
+.pair-grid :is(td,th):not(:first-child) {text-align:right;white-space:nowrap}
+.pair-grid td.gain {color:var(--green);background:#e4f3ed}
+.pair-grid td.loss {color:var(--bad);background:#fff0e7}
+.pair-filters {display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.pair-filters button {border:1px solid var(--border);border-radius:6px;padding:6px 10px}
+.pair-filters button[aria-pressed=true] {background:#135847;color:white}
+.reliability button.link {text-align:left}
+@media(max-width:850px) {
+  .roles {flex-wrap:wrap}
+}
+@media(max-width:540px) {
+  .roles:has(button:nth-child(4)) {display:grid;grid-template-columns:1fr 1fr}
+  .reliability :is(td,th) {padding:9px 4px;font-size:12px;overflow-wrap:anywhere}
+  .reliability details table {table-layout:fixed}
+  .reliability button.link {font-size:12px}
 }

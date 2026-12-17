@@ -40,7 +40,7 @@ function Ring({ title, items, total, counts, caption }) {
         </svg>
         <div><strong>{percent(counts[items[0][0]], total)}</strong><small>{caption}</small></div>
       </div>
-      <div className="token-values">{items.map(([k, label]) =>
+      <div className="token-values">{items.filter(([k]) => k !== "cacheWrite" || counts[k] > 0).map(([k, label]) =>
         <div key={k}><i style={{background:palette[k]}}/>{label}<b>{num(counts[k])}</b></div>
       )}</div>
     </div>
@@ -74,11 +74,12 @@ function TimePlot({ rows, open }) {
 export function Resources({ rows, open, compact = false, wallMs }) {
   const results = rows.map(r => r.terminal?.result ?? {})
   const { time, counts, input, output, recorded, timed, skipped, partial } = usage(results)
+  const streams = results.some(r => r.trace?.some(t => t.status === "step.streamed"))
   const missing = rows.length - recorded - skipped
   return <section className={"resources" + (compact ? " mini" : "")}>
     <div className="resource-title">
       <h2>Токены {recorded > 0 && <b>{num(input + output)}</b>}</h2>
-      {!compact && <span>Данные по {recorded} из {rows.length} проверок</span>}
+      {!compact && <span>Модель · <strong>{rows[0].started.config.model}</strong> · Данные по {recorded} из {rows.length} проверок</span>}
     </div>
     {recorded > 0 && <div className="rings">
       <Ring title="Вход" total={input} counts={counts} caption="из кеша"
@@ -107,7 +108,7 @@ export function Resources({ rows, open, compact = false, wallMs }) {
         </div>)}
       </div>
       {!compact && <TimePlot rows={rows} open={open}/>}
-      <p className="resource-note">Время LLM оцениваем по завершённым шагам SDK за вычетом времени инструментов.
+      <p className="resource-note">{streams ? "Время LLM — от начала запроса до конца потока SDK, включая ожидание ответа." : "Время LLM оцениваем по завершённым шагам SDK."} Пересечение с инструментами ({duration(time.overlap)}) учтено только во времени инструментов.
         Параллельные вызовы внутри ревью учтены один раз. Ожидание между шагами, подготовка и незавершённые интервалы входят в остаток.</p>
     </>}
   </section>
