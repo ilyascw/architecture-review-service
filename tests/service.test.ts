@@ -15,6 +15,7 @@ import { selectReview } from "../src/application/review-route"
 import { runReview } from "../src/application/run-review"
 import { reviewRuns } from "../src/application/reviews"
 import { reviewRequestSchema, verdictSchema } from "../src/contracts"
+import { liveTrace, type LiveEvent } from "../src/live-trace"
 
 const request = {
   repository: "ilyascw/UnitKeeperBot", pull_number: 35,
@@ -143,6 +144,33 @@ test("worker saves a verdict only after verifying the pinned PR", async () => {
     save,
   })
   expect(saved!).toEqual([runId, request.repository, { request, ...result }])
+})
+
+test("worker streams only public demo metadata, publishing the final verdict after save", async () => {
+  const events: LiveEvent[] = []
+  const write = (line: string) => events.push(JSON.parse(line))
+  expect(liveTrace(runId, { ...request, repository: "owner/other" }, write)).toBeUndefined()
+  const policy = { path: "architecture.md", line: 123 }
+  const change = { path: "groups.py", line: 233 }
+  const verdict = verdictSchema.parse({ status: "findings", question: null, findings: [{
+    rule: "CORP-TX", test_type: "principles", policy: { ...policy, quote: "private rule" },
+    change: { ...change, quote: "private code" }, consequence: "private explanation",
+  }] })
+  const ports = {
+    live: liveTrace(runId, request, write),
+    loadRevision: async () => ({ repository: request.repository, base: request.base_sha, head: request.head_sha, labels: [] }),
+    analyze: async () => ({ verdict, trace: [], aact: [], route: selectReview(["groups.py"], "+commit()", []),
+      coverage: { agent: "github_pr_diff_and_pinned_sources", aact: "checked" as const } }),
+    save: async () => { expect(events.map(e => e.status)).toEqual(["started"]) },
+  }
+  await runReview(runId, request, ports)
+  expect(events.at(-1)).toMatchObject({ ...request, run_id: runId, seq: 2, tool: "run", status: "findings",
+    findings: [{ rule: "CORP-TX", policy, change }] })
+  expect(JSON.stringify(events)).not.toContain("private")
+  events.length = 0
+  await expect(runReview(runId, request, { ...ports, save: async () => { throw Error("database down") } }))
+    .rejects.toThrow("database down")
+  expect(events.map(e => e.status)).toEqual(["started","error"])
 })
 
 test("routing sends transaction boundaries and uncertain code to full review", () => {

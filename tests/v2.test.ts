@@ -53,7 +53,7 @@ test("CLI and worker share a pinned diff, a base-only policy and failure semanti
     const repository = "owner/project"
     const worker = (agent: Ports["investigate"]) => analyzePullRequest({ repository, pull_number: 42, base_sha, head_sha },
       { repository, base: base_sha, head: head_sha, labels: payload.labels, description: payload.description },
-      async () => new GitSource(root), agent)
+      { loadSource: async () => new GitSource(root), agent })
     const contexts: unknown[] = []
     const agent: Ports["investigate"] = async ctx => {
       contexts.push(ctx)

@@ -7,7 +7,9 @@ test("CI and snapshots share base policy, input and selection checks across evid
   const input = { base_sha: "a".repeat(40), head_sha: "b".repeat(40), labels: [], description: "approved?" }
   const diff = "+session.commit()"
   const seen: AgentContext[] = []
+  const actions: unknown[] = []
   const ports: Ports = {
+    live: event => actions.push(event),
     diff: async () => diff,
     changedPaths: async () => ["ledger.py"],
     check: async () => [{source:"architecture.dsl", status:"passed", rules:{acl:0}, diagnostics:0}],
@@ -23,6 +25,11 @@ test("CI and snapshots share base policy, input and selection checks across evid
     },
   }
   expect((await review(input, ports)).outcome).toBe("reviewed")
+  expect(actions).toMatchObject([
+    {tool:"route",status:"significant",reason:"The diff changes a transaction operation."},
+    {tool:"aact:architecture.dsl",status:"passed",diagnostics:0},
+    {tool:"policy",status:"loaded",corporate_version:expect.stringMatching(/^[0-9a-f]{64}$/),corporate_count:1,project_count:1},
+  ])
   const agent = await prepareAgent(input, diff, [], ports)
   await agent.run()
   await (await prepareAgent(input, diff, [{source:"paired", version:"3.2.0", paths:[], rules:[],

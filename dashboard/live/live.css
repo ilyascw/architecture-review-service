@@ -1,0 +1,56 @@
+.live {font-size:16px}
+.live header,.summary,.summary div,.track {display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.live header,.track {justify-content:space-between}
+.live header {margin-bottom:26px}
+.live h1 em {color:var(--blue);font-style:normal}
+.live code,.live-meta,.live time {font:14px/1.5 ui-monospace,monospace;color:var(--muted)}
+.live .summary {gap:24px}
+.summary div {gap:8px;color:var(--green);font-weight:600}
+.live .problem :is(div,svg,b),.live [role=alert] {color:var(--bad)}
+.live .summary time {font-size:23px;color:inherit}
+.live [role=alert] {padding:16px;background:#fff0e8;margin-bottom:16px}
+.workspace {display:grid;grid-template-columns:42% 58%;border-block:2px solid #203a32;background:white}
+.workspace section {border-right:1px solid var(--border)}
+.track {padding:12px 20px;height:58px;border-bottom:1px solid var(--border)}
+.track button,.live a {color:var(--blue);font-weight:550;font-size:15px}
+.actions {height:clamp(350px,calc(100vh - 302px),660px);overflow:auto;overscroll-behavior:contain}
+.actions button {display:grid;grid-template-columns:54px 24px minmax(0,1fr) auto;gap:10px;width:100%;text-align:left;
+  padding:15px 20px;border-bottom:1px solid #e8ede9;position:relative}
+.actions button:not(:last-child)::after,.actions button:not(:first-child)::before {
+  content:"";position:absolute;left:93px;width:1px;background:#bed1c9;height:calc(50% - 14px)}
+.actions button::before {top:0}
+.actions button::after {bottom:0}
+.track-title {display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.track-title a {white-space:nowrap}
+.actions button:hover {background:#f4f8f6}
+.actions button[aria-pressed=true] {background:#e5f2eb;box-shadow:inset 4px 0 var(--green)}
+.actions svg,.waiting svg {color:var(--green)}
+.actions span,.actions small {display:block;color:var(--muted);font-size:14px}
+.actions span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.actions b {font-weight:600}
+.live aside {min-width:0;padding:26px 30px;overflow-wrap:anywhere;overflow:auto;max-height:clamp(408px,calc(100vh - 244px),718px)}
+.live aside h2,.waiting h2 {font-size:25px;margin:6px 0 18px;letter-spacing:-.7px}
+.live aside p {margin:10px 0}
+.live a {text-decoration:none}
+.live a:hover {text-decoration:underline}
+.live a svg {vertical-align:middle}
+.source {margin:20px 0}
+.source strong {display:block}
+.live .rule {color:var(--bad)}
+.live pre {padding:12px 0;background:#112f2b;color:#effaf4;font:14px/1.7 ui-monospace,monospace;
+  border-radius:7px;overflow:auto;margin:10px 0}
+.live pre div {display:flex;white-space:pre-wrap;overflow-wrap:anywhere;padding-right:10px}
+.live pre i {min-width:52px;text-align:right;font-style:normal;padding-right:14px;color:#90b3a8;user-select:none}
+.live pre .marked {background:#23594d;color:#d4ffb9}
+.live pre.query {padding:18px;white-space:pre-wrap}
+.waiting {text-align:center;padding:15vh 0;border-top:2px solid #203a32}
+@media(max-width:850px){
+  .workspace {grid-template-columns:100%}
+  .actions {height:280px}
+  .live aside {padding:18px;border-top:1px solid var(--border)}
+  .actions button {padding:12px 8px;gap:5px}
+  .actions button:not(:last-child)::after,.actions button:not(:first-child)::before {left:76px}
+  .track {height:auto}
+  nav div {gap:10px;justify-content:space-between}
+  nav span {display:none}
+}

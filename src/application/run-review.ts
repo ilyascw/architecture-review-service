@@ -1,16 +1,26 @@
 import type { ReviewAnalysis, ReviewRequest, ReviewResult } from "../contracts"
+import { savedVerdict, type LiveSink } from "../live-trace"
 
 export type PullRequestRevision = { repository: string; base: string; head: string; labels: string[]; description?: string }
 
 interface ReviewWorkerPorts {
+  live?: LiveSink
   loadRevision(request: ReviewRequest): Promise<PullRequestRevision | null>
   analyze(request: ReviewRequest, revision: PullRequestRevision): Promise<ReviewAnalysis>
   save(runId: string, repository: string, result: ReviewResult): Promise<void>
 }
 
 export async function runReview(runId: string, request: ReviewRequest, ports: ReviewWorkerPorts): Promise<void> {
-  const result = await analyzeReview(request, ports)
-  await ports.save(runId, request.repository, result)
+  ports.live?.({ tool: "run", status: "started" })
+  let result: ReviewResult
+  try {
+    result = await analyzeReview(request, ports)
+    await ports.save(runId, request.repository, result)
+  } catch (error) {
+    ports.live?.({ tool: "run", status: "error", error_code: "worker_failed" })
+    throw error
+  }
+  ports.live?.(savedVerdict(result))
 }
 
 async function analyzeReview(request: ReviewRequest, ports: ReviewWorkerPorts): Promise<ReviewResult> {

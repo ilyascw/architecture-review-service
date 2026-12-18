@@ -1,6 +1,7 @@
 import type { AactCheck, ReviewInput, ReviewDetails, ReviewRoute, TraceEvent, Verdict } from "../contracts"
 import { policies, PolicyError, projectPath, type Policies, type Selection, validateSelection } from "./policy"
 import { selectReview } from "./review-route"
+import type { LiveSink } from "../live-trace"
 
 export type Usage = {
   usd: number | null
@@ -18,6 +19,7 @@ type PairedEvidence = {
 export type AgentContext = { input: ReviewInput; diff: string; aact: AactCheck[] | [PairedEvidence]; policy: Policies }
 export type AgentResult = { verdict: Verdict; trace: TraceEvent[]; selection: Selection; usage: Usage }
 export type Ports = {
+  live?: LiveSink
   diff(input: ReviewInput): Promise<string>
   changedPaths(input: ReviewInput): Promise<string[]>
   readFile(sha: string, path: string): Promise<string | null>
@@ -69,15 +71,22 @@ export async function review(input: ReviewInput, ports: Ports) {
   try {
     const diff = await ports.diff(input)
     route = selectReview(await ports.changedPaths(input), diff, input.labels)
+    ports.live?.({ tool: "route", ...route })
     trace.push({ tool: "route", status: route.status })
     if (route.status === "not_selected")
       return { ...finish(), route, outcome: "skipped" as const, coverage: { agent: "not_selected", aact: "not_run" as const } }
     advance("aact")
     aact = await ports.check()
+    for (const { source, status, diagnostics, reason } of aact) {
+      ports.live?.({ tool: "aact:" + source, status, diagnostics, reason })
+    }
     trace.push(...aact.map(check => ({ tool: "aact:" + check.source, status: check.status })))
     advance("policy")
     const agent = await prepareAgent(input, diff, aact, ports)
     const { policy } = agent.context
+    ports.live?.({ tool: "policy", status: "loaded",
+      corporate_version: policy.corporate.version,
+      corporate_count: policy.corporate.rules.length, project_count: policy.project?.rules.length ?? 0 })
     versions = { corporate: policy.corporate.version, project: policy.project?.version ?? null }
     advance("agent")
     const result = await agent.run()

@@ -2,6 +2,7 @@ import { expect, mock, test } from "bun:test"
 import { investigate } from "../src/adapters/review/opencode"
 import type { GitSource } from "../src/adapters/review/git-source"
 import { AgentError, type AgentContext } from "../src/application/review"
+import { liveTrace, type LiveEvent } from "../src/live-trace"
 
 test("a single steer reserves steps 22–24 and delivery must match its inbox ID", async () => {
   const previous = process.env.REVIEW_MODEL
@@ -21,7 +22,11 @@ test("a single steer reserves steps 22–24 and delivery must match its inbox ID
       context: async () => [],
     },
     events: {
-      async *subscribe() {
+      async *subscribe({types}: {types:string[]}) {
+        expect(types).toContain("session.tool.input.started")
+        expect(types).toContain("session.tool.called")
+        expect(types).toContain("session.tool.success")
+        expect(types).toContain("session.tool.failed")
         yield {type:"ready"}
         if (blocked) {
           yield {type:blocked === 429 ? "session.retry.scheduled" : "session.execution.failed",
@@ -30,6 +35,17 @@ test("a single steer reserves steps 22–24 and delivery must match its inbox ID
         }
         for (step=1;step<=24;step++) {
           yield {type:"session.step.started",data:{sessionID,started:Date.now()}}
+          if (step === 1) {
+            const read = {sessionID,assistantMessageID:"a",id:"private-call"}
+            const submit = {...read,id:"private-submit"}
+            yield {type:"session.tool.input.started",created:1,data:{...read,name:"read"}}
+            yield {type:"session.tool.input.started",created:2,data:{...submit,name:"result_submit_result"}}
+            yield {type:"session.tool.called",created:3,data:{...read,input:{path:"src/ledger.py",offset:20,limit:10}}}
+            yield {type:"session.tool.called",created:4,data:{...submit,input:{question:"private question"}}}
+            yield {type:"session.tool.success",created:5,data:{...read,sessionID:"other"}}
+            yield {type:"session.tool.failed",created:6,data:{...submit,error:{message:"private [review:citation]"}}}
+            yield {type:"session.tool.success",created:8,data:{...read,content:[{type:"text",text:"private code"}]}}
+          }
           if (step === 21) for (const inboxID of ["msg-1","msg-2"]) {
             yield {type:"session.inbox.delivered",created:Date.now(),data:{sessionID,inboxID}}
           }
@@ -60,7 +76,22 @@ test("a single steer reserves steps 22–24 and delivery must match its inbox ID
       input: {description:"", labels:[], base_sha:"a".repeat(40), head_sha:"b".repeat(40)},
       diff:"", aact:[], policy:{corporate:{version:"test",rules:[]},project:null},
     }
-    const failure = await investigate(source,context).catch(e => e)
+    const events: LiveEvent[] = []
+    const live = liveTrace("review-"+"a".repeat(48), {
+      repository:"ilyascw/UnitKeeperBot",pull_number:38,base_sha:context.input.base_sha,head_sha:context.input.head_sha,
+    }, line => events.push(JSON.parse(line)))
+    const failure = await investigate(source,context,live).catch(e => e)
+    expect(events.slice(0,5)).toMatchObject([
+      {tool:"sdk",status:"step.started",step:1},
+      {tool:"read",call_id:"1",status:"running",path:"src/ledger.py",offset:20,limit:10},
+      {tool:"result_submit_result",call_id:"2",status:"running"},
+      {tool:"result_submit_result",call_id:"2",status:"error",error_code:"citation",duration_ms:2},
+      {tool:"read",call_id:"1",status:"completed",duration_ms:5},
+    ])
+    expect(JSON.stringify(events)).not.toContain("private")
+    expect(events.map(e => e.seq)).toEqual(events.map((_,i) => i+1))
+    expect(events.filter(e => e.status.startsWith("warning.")).map(e => e.status))
+      .toEqual(["warning.steps","warning.delivered"])
     expect(failure).toBeInstanceOf(AgentError)
     expect(failure.code).toBe("verdict_missing")
     expect(failure.trace[0]).toMatchObject({tool:"sdk", status:"system.configured", skill:"architecture-evidence"})

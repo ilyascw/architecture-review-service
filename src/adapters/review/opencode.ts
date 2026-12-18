@@ -2,6 +2,7 @@ import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { verdictSchema, type TraceEvent } from "../../contracts"
+import type { LiveSink } from "../../live-trace"
 import { GitSource, unsafeContent } from "./git-source"
 import { toolTrace, toolFailure } from "./trace"
 
@@ -39,7 +40,7 @@ export function investigationMetadata(context: AgentContext) {
   return JSON.stringify({ ...(context.aact.length ? { aact: context.aact, scope } : {}), testTypes, policy: context.policy, description: context.input.description })
 }
 
-export async function investigate(source: GitSource, context: AgentContext): Promise<AgentResult & {
+export async function investigate(source: GitSource, context: AgentContext, live?: LiveSink): Promise<AgentResult & {
   sessionID: string; models: string[]
 }> {
   const { input: request } = context
@@ -99,12 +100,15 @@ export async function investigate(source: GitSource, context: AgentContext): Pro
     const stream = host.events.subscribe({
       signal,
       types: ["session.execution.succeeded", "session.execution.failed", "session.execution.interrupted",
+        "session.tool.input.started", "session.tool.called", "session.tool.success", "session.tool.failed",
         "session.inbox.delivered", "session.step.streamed", "session.step.started", "session.step.first-token", "session.step.ended", "session.retry.scheduled"],
     })[Symbol.asyncIterator]()
     let failure: string | undefined
     let warningID: string | undefined
     let warningDue = true
     let steps = 0
+    let callNumber = 0
+    const calls = new Map<string, { call_id: string; step: number; began: number; item: TraceEvent }>()
     let timer: ReturnType<typeof setTimeout> | undefined
     const deadline = new Promise<null>(resolve => {
       // Steering is delivered between steps. Reserve time for the current step and submission.
@@ -117,6 +121,7 @@ export async function investigate(source: GitSource, context: AgentContext): Pro
       const sent = Date.now() - epoch
       const message = await host.sessions.prompt({ sessionID, delivery: "steer", text: finishReview }, { signal })
       warningID = message.id
+      live?.({ tool: "sdk", status: "warning." + reason, step: steps })
       progress.push({ tool: "sdk", status: "warning." + reason, elapsed_ms: sent })
     }
     try {
@@ -135,6 +140,33 @@ export async function investigate(source: GitSource, context: AgentContext): Pro
         }
         if (next.done) throw new AgentError("agent_event_stream_closed")
         const event = next.value
+        if (event.type === "session.tool.input.started" || event.type === "session.tool.called" ||
+            event.type === "session.tool.success" || event.type === "session.tool.failed") {
+          if (!live || event.data.sessionID !== sessionID) continue
+          const key = JSON.stringify([event.data.assistantMessageID, event.data.id])
+          if (event.type === "session.tool.input.started") {
+            const tool = event.data.name
+            if (["read", "grep", "glob", "result_read_base", "result_submit_result"].includes(tool)) {
+              calls.set(key, { call_id: String(++callNumber), step: steps, began: event.created, item: { tool, status: "running" } })
+            }
+            continue
+          }
+          const call = calls.get(key)
+          if (!call) continue
+          const { call_id, step } = call
+          if (event.type === "session.tool.called") {
+            call.began = event.created
+            call.item = toolTrace(work, call.item.tool, "running", event.data.input)
+            live({ ...call.item, call_id, step })
+          } else {
+            const failed = event.type === "session.tool.failed"
+            live({ ...call.item, call_id, step, status: failed ? "error" : "completed",
+              error_code: failed ? toolFailure(call.item.tool, event.data.error.message) : undefined,
+              duration_ms: event.created - call.began })
+            calls.delete(key)
+          }
+          continue
+        }
         if ((event.type === "session.retry.scheduled" || event.type === "session.execution.failed")
             && event.data.sessionID === sessionID && [402, 429].includes(event.data.error.status ?? 0)) {
           const code = event.data.error.status === 402 ? "provider_payment_required" : "provider_rate_limited"
@@ -143,14 +175,20 @@ export async function investigate(source: GitSource, context: AgentContext): Pro
           throw new AgentError(code, progress)
         }
         if (event.type === "session.inbox.delivered") {
-          if (event.data.sessionID === sessionID && event.data.inboxID === warningID)
+          if (event.data.sessionID === sessionID && event.data.inboxID === warningID) {
+            live?.({ tool: "sdk", status: "warning.delivered", step: steps })
             progress.push({ tool: "sdk", status: "warning.delivered", elapsed_ms: event.created - epoch })
+          }
           continue
         }
         if (event.type === "session.step.streamed" || event.type === "session.retry.scheduled" || event.type === "session.step.started" ||
             event.type === "session.step.first-token" || event.type === "session.step.ended") {
           if (event.data.sessionID === sessionID) {
-            if (event.type === "session.step.started" && ++steps === 21 && warningDue) await warn("steps")
+            if (event.type === "session.step.started") {
+              live?.({ tool: "sdk", status: "step.started", step: steps + 1 })
+              if (++steps === 21 && warningDue) await warn("steps")
+            }
+            if (event.type === "session.step.ended") live?.({ tool: "sdk", status: "step.ended", step: steps })
             const time = event.type === "session.step.started" ? event.data.started : event.created
             progress.push({ tool: "sdk", elapsed_ms: time - epoch,
               status: event.type === "session.retry.scheduled"
