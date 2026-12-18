@@ -5,17 +5,21 @@ on:
     secrets:
       REVIEW_HOST:
         required: true
+      REVIEW_INGRESS_IPV4:
+        required: false
 
 permissions: {}
 
 jobs:
   review:
+    name: Архитектурное ревью
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     permissions:
       id-token: write
     env:
       REVIEW_HOST: ${{ secrets.REVIEW_HOST }}
+      REVIEW_INGRESS_IPV4: ${{ secrets.REVIEW_INGRESS_IPV4 }}
     steps:
       - name: Request review and wait for result
         shell: bash
@@ -26,6 +30,11 @@ jobs:
             exit 1
           fi
           review_origin="https://$REVIEW_HOST"
+          endpoint=()
+          if [[ -n "$REVIEW_INGRESS_IPV4" ]]; then
+            [[ "$REVIEW_INGRESS_IPV4" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || exit 1
+            endpoint=(--resolve "$REVIEW_HOST:443:$REVIEW_INGRESS_IPV4")
+          fi
 
           request=$(jq -ce '
             select(.pull_request != null) |
@@ -45,7 +54,7 @@ jobs:
 
           call_review() {
             curl --proto '=https' --silent --show-error --fail --max-time 20 \
-              --header "Authorization: Bearer $token" "$@"
+              "${endpoint[@]}" --header "Authorization: Bearer $token" "$@"
           }
 
           refresh_token

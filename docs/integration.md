@@ -8,6 +8,8 @@
 
 [`review.yml`](../.github/workflows/review.yml) вызывается из workflow на событии `pull_request`. У вызывающей job нужны `permissions: id-token: write` и ссылка `uses: ilyascw/architecture-review-service/.github/workflows/review.yml@SHA` с тем же полным SHA, который разрешён в `REVIEW_GITHUB_WORKFLOW_REF`. Передайте Actions Secret `REVIEW_HOST` вызывающего репозитория через `secrets.REVIEW_HOST`. Значение содержит только имя хоста. OIDC audience совпадает с HTTPS origin этого хоста. Workflow передаёт исходные SHA PR, опрашивает API и прикладывает `review.json` и `trace.json` к запуску. Вердикт виден в Summary для решения ревьюера.
 
+Для стенда UnitKeeperBot передайте также секрет `REVIEW_INGRESS_IPV4` с адресом ingress. Workflow использует его только для HTTPS-запросов к ревьюеру через `curl --resolve`. Имя сертификата и OIDC audience остаются привязаны к `REVIEW_HOST`. При смене IP обновите секрет в вызывающем репозитории. Срок действия сертификата и его продление проверяйте отдельно.
+
 ## API
 
 - `POST /v1/reviews` принимает JSON с `repository`, `pull_number`, `base_sha` и `head_sha`. Ответ `202` содержит `run_id` и `status_url`. Повтор того же запроса в одной попытке workflow даёт тот же запуск.
