@@ -69,7 +69,7 @@ create_review_secret archreview-jobs archreview-db REVIEW_DATABASE_URL
 create_review_secret archreview-jobs archreview-model OPENCODE_API_KEY
 ```
 
-Не передавайте DSN, kubeconfig или ключ модели в целевой репозиторий. Workflow `deploy-secret.yml` в исходном проекте рассчитан на namespace `archreview` и для этой установки не подходит. Ограничьте чтение Secret и создание Pod/Job в обоих namespace, включите шифрование Secret в хранилище кластера. Право создавать Job позволяет подключать к нему секреты своего namespace. Не размещайте там посторонние ключи. [Практики Kubernetes](https://kubernetes.io/docs/concepts/security/secrets-good-practices/).
+Не передавайте DSN, kubeconfig или ключ модели в целевой репозиторий. Ограничьте чтение Secret и создание Pod/Job в обоих namespace, включите шифрование Secret в хранилище кластера. Право создавать Job позволяет подключать к нему секреты своего namespace. Не размещайте там посторонние ключи. [Практики Kubernetes](https://kubernetes.io/docs/concepts/security/secrets-good-practices/).
 
 ## 4. Запустите API
 

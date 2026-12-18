@@ -1,6 +1,8 @@
-# GitHub Actions
+# Ревью в GitHub и деплой через GitLab
 
 Каждое ревью выполняется в отдельном Kubernetes Job. [Инструкция для своего кластера](self-host.md) включает готовый workflow и проверку подключения.
+
+Деплой API и worker на демостенд запускаем через `glab` в GitLab-проекте `dobryapi/dobryapi-infra`. В параметре `image_digest` передаём digest образа из GHCR. При деплое GitLab обновляет ключ модели из защищённой переменной.
 
 [`ci.yml`](../.github/workflows/ci.yml) проверяет TypeScript и запускает тесты в Docker. После push в `main` публикует образ `linux/amd64` в GHCR с тегом коммита и выводит digest в Summary.
 
